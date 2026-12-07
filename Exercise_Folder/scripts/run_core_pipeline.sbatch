@@ -20,12 +20,19 @@
 # of "how to run the series of .R scripts". For finer control — running one
 # step at a time, or right-sizing memory per step — use run_rscript.sbatch
 # instead (see Module 10, the Analysis Pipeline page). For the downstream BONUS
-# analyses (Modules 13-17) there is a parallel wrapper, run_bonus_pipeline.sbatch.
+# analyses (Modules 15-18) there is a parallel wrapper, run_bonus_pipeline.sbatch.
 #
-# PREREQUISITES (one time, from this scripts/ folder):
+# PREREQUISITES (one time, from this scripts/ folder, on a login node):
 #   mkdir -p logs
-#   # pre-cache ifnb on a login node (compute nodes may lack internet):
+#   # build the conda environment (Tutorial 09 §8.6; full story in Tutorial 11):
+#   module load miniconda3/20260319
+#   conda env create --solver=libmamba -f environment_r.yml
+#   conda activate scrnaseq-r-20261207
+#   Rscript -e 'remotes::install_github("satijalab/seurat-data")'
+#   Rscript -e 'remotes::install_github("satijalab/azimuth")'
+#   # pre-cache the data (compute nodes may lack internet):
 #   Rscript -e 'invisible(muscData::Kang18_8vs8())'
+#   Rscript -e 'SeuratData::InstallData("pbmcref")'
 #
 # Submit:
 #   sbatch run_core_pipeline.sbatch
@@ -39,7 +46,9 @@
 set -euo pipefail
 
 module purge
-module load R/4.4.0 || true   # adjust to a module available on Talapas
+module load miniconda3/20260319
+conda activate scrnaseq-r-20261207   # see Tutorial 09/11: built from environment_r.yml
+export R_LIBS_USER=""                # keep any personal ~/R library out of the job
 
 # The ordered core pipeline. Each step's output is the next step's input.
 STEPS=(

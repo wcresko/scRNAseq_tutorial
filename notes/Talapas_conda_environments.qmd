@@ -1,0 +1,759 @@
+---
+title: "Conda environments on Talapas2"
+subtitle: "A working reference — Cresko Lab notes"
+date: 2026-12-07
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    embed-resources: true
+---
+
+<!-- Personal notes, not workshop content. Lives in notes/, which is outside
+     the explicit render list in _quarto.yml, so the website build never
+     touches it. Render it on demand with:
+         quarto render notes/Talapas_conda_environments.qmd
+     The output lands in docs/notes/ (the project output-dir), which is
+     .gitignored so it never gets committed or published with the site. -->
+
+## What this document is
+
+These are working notes on **creating and using conda environments on the
+Talapas2 cluster** — the UO HPC system run by RACS. The problem they solve:
+an analysis like the workshop's scRNA-seq pipeline needs an interpreter
+(here, R) plus dozens of packages at versions that work together, and that
+exact stack has to be available identically in three places — an interactive
+terminal, a compute node, and inside a SLURM batch job. Conda environments
+are the mechanism for that, and Talapas has its own particular way of
+providing conda (as a module) and its own places to put things (home vs.
+PIRG project space).
+
+Read it top to bottom once; after that it's a lookup reference. The first
+sections explain the mental model, the middle sections are the recipes
+(create → use → run in jobs), and the end covers storage, sharing,
+troubleshooting, and the mistakes worth not repeating. It assumes a Talapas
+account, a PIRG, and basic shell comfort — nothing else. Distilled from the
+[RACS Knowledge Base](https://uoracs.github.io/talapas2-knowledge-base/)
+plus the environment setup worked out for the workshop pipeline
+(Tutorial 11 / `Exercise_Folder/scripts/environment_r.yml`).
+
+## TL;DR — the whole thing in one box
+
+For the day you just need the incantation:
+
+```bash
+# once per shell, always:
+module load miniconda3/20260319
+
+# build (once, on a login node, from the folder with the recipe):
+conda env create --solver=libmamba -f environment_r.yml
+conda activate scrnaseq-r-20261207
+
+# GitHub-only R packages + data caching (once, login node, env active):
+Rscript -e 'remotes::install_github("satijalab/seurat-data")'
+Rscript -e 'remotes::install_github("satijalab/azimuth")'
+Rscript -e 'invisible(muscData::Kang18_8vs8())'
+Rscript -e 'SeuratData::InstallData("pbmcref")'
+
+# every batch script, right after the #SBATCH lines:
+module purge
+module load miniconda3/20260319
+conda activate scrnaseq-r-20261207
+export R_LIBS_USER=""
+```
+
+Everything below explains what these do and what to do when they don't work.
+
+## The big picture
+
+Talapas has two layers of software management, and the whole game is knowing
+which layer a given tool should come from:
+
+- **Lmod modules** (`module load ...`) — software RACS installs and maintains
+  centrally: R, Python, CellRanger, compilers, and conda itself. You can't
+  change what's in a module; you can only load or unload it. Modules are
+  loaded *per shell*: a new terminal, or a new SLURM job, starts with none
+  loaded.
+- **Conda environments** — directories that *you* create and own, each
+  containing its own interpreter (R or Python) plus an exact set of packages.
+  When you "activate" one, your shell's `PATH` is pointed into that directory,
+  so `R`, `Rscript`, `python`, etc. resolve to the environment's copies
+  instead of the system's.
+
+The reason to bother: a module gives you R, but not R *plus Seurat plus
+DESeq2 plus miloR at versions that work together*. An environment captures
+that whole stack in one named, reproducible unit — every machine and every
+collaborator that builds from the same recipe gets the same stack. (The two
+layers also cooperate — see "Combining Lmod and conda" below.)
+
+::: {.callout-note}
+On Talapas you never install conda yourself (no Miniforge/Anaconda
+installers in your home directory). RACS ships conda as a module — you
+load theirs, then build your own environments with it.
+:::
+
+Everything below starts with:
+
+```bash
+module load miniconda3/20260319     # newest as of Dec 2026; `module -t avail miniconda` to check
+```
+
+(The older `miniconda3/20240410` module is still present and also works —
+the RACS docs were written against it. Pick one and use it consistently,
+since each has its own `base`.)
+
+What this actually does: it puts RACS's conda installation on your `PATH` and
+defines the `conda` shell function. Nothing is "installed" by this command —
+it just makes the `conda` command exist in this shell.
+
+## One-time setup
+
+```bash
+conda config --set channel_priority strict
+```
+
+Context: conda downloads packages from *channels* (package repositories).
+The two that matter for bioinformatics are **conda-forge** (general software,
+including all of CRAN as `r-...` packages) and **bioconda** (bioinformatics
+tools, including all of Bioconductor as `bioconductor-...` packages).
+Bioconda packages are built *against* conda-forge, and they require "strict"
+priority — meaning: when a package exists in both channels, always take it
+from the higher-priority channel instead of comparing version numbers. This
+writes one line to `~/.condarc` and you never think about it again. Without
+it, solves can produce broken mixes or fail outright.
+
+## Creating an environment
+
+### Preferred: from an `environment.yml` recipe
+
+The recipe is a small text file listing the channels and the packages you
+want. It lives *in the project repo*, under version control — that's the
+point: the environment itself is disposable, the recipe is the durable,
+shareable artifact. Anyone (including future-you, or a workshop participant)
+rebuilds the identical stack from it.
+
+```yaml
+name: myenv-20261206
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - r-base=4.5
+  - r-seurat
+  - bioconductor-deseq2
+```
+
+```bash
+conda env create --solver=libmamba -f environment.yml
+```
+
+What happens when this runs: conda reads the recipe, downloads the channels'
+package indexes, and runs a *solver* — it works out one mutually compatible
+version for every package you asked for **and** everything they depend on
+(several hundred packages for an R/Seurat stack). Then it downloads and unpacks
+them all into `~/.conda/envs/myenv-20261206`. For a big R environment,
+expect 15–30 minutes. `--solver=libmamba` is the fast modern solver and is
+what the RACS docs use.
+
+::: {.callout-tip}
+**Run long builds inside `tmux`.** A 20-minute `conda env create` on a
+login node dies with your SSH connection — and over wifi, it will drop.
+`tmux` keeps the shell alive on the server instead of in your laptop's
+network connection:
+
+```bash
+tmux new -s build        # open a persistent session named "build"
+# ...run conda env create here...
+# detach anytime with  Ctrl-b  then  d  — the build keeps running
+tmux attach -t build     # reattach later (even from a new SSH login)
+```
+
+Same trick for the GitHub installs and any other long login-node task.
+(If `tmux` isn't on the login node's PATH, `module load tmux` — there's a
+module for it.)
+:::
+
+::: {.callout-tip}
+**Why the date in the name?** Environments get tweaked. RACS suggests a
+`YYYYMMDD` suffix so that when the recipe changes you bump the date and
+build a *fresh* environment rather than mutating the old one. Old analyses
+keep running against the old environment; `conda env list` shows at a
+glance which vintage is which. Environments are cheap — recipes make them
+disposable.
+:::
+
+### Quick and dirty: manual
+
+Fine for throwaway experiments where reproducibility doesn't matter yet:
+
+```bash
+conda create --solver=libmamba --name test-20261206 python=3.12
+conda install -n test-20261206 -c bioconda samtools
+```
+
+If an experiment grows into real work, export it to a recipe (see
+"Sharing / exporting" below) and promote it to the repo.
+
+## Day-to-day use
+
+```bash
+conda env list                  # every env you have, and where it lives
+conda activate myenv-20261206   # point this shell's PATH into the env
+conda deactivate                # point it back
+conda list                      # packages inside the currently active env
+```
+
+Activation is *per shell* and purely temporary — it changes `PATH` (your
+prompt grows a `(myenv-20261206)` prefix as a reminder) and nothing else.
+Close the terminal and it's gone; the environment itself persists on disk
+untouched.
+
+::: {.callout-important}
+The two-step dance is always the same, in every new shell:
+`module load miniconda3/...` **then** `conda activate <name>`.
+Forgetting the module load is the most common failure — the symptom is
+`conda: command not found`, which looks alarming but just means this
+shell hasn't loaded the module yet.
+:::
+
+## Verify you're where you think you are
+
+Half of all "the environment is broken" reports are really "a different R is
+running than I think." Three one-liners settle it:
+
+```bash
+which R
+# want: ~/.conda/envs/myenv-20261206/bin/R  (or your --prefix path)
+# bad:  /usr/bin/R, or a /packages/... module path → env not active
+
+Rscript -e '.libPaths()'
+# want: ONLY the env's library, .../envs/myenv-20261206/lib/R/library
+# bad:  a second entry like ~/R/x86_64-...-library/4.x → personal library
+#       is shadowing the env; fix with export R_LIBS_USER=""
+
+Rscript -e 'library(Seurat); sessionInfo()'
+# the full receipt: R version, platform, and every loaded package version
+```
+
+Run these after building an env, and any time behavior seems impossible.
+Thirty seconds here saves an afternoon.
+
+## In interactive jobs (`srun` / `salloc`)
+
+Get the allocation first, then set up the environment **inside** the shell
+that lands on the compute node:
+
+```bash
+srun --account=<pirg> --partition=compute \
+     --cpus-per-task=4 --mem=32G --time=2:00:00 --pty bash
+
+# now on the compute node:
+module load miniconda3/20260319
+conda activate myenv-20261206
+R    # or python, etc.
+```
+
+Same pattern with `salloc` — once the allocation is granted, load the module
+and activate in that shell, then launch work with `srun` steps.
+
+::: {.callout-tip}
+**`srun --pty bash` vs `salloc` — which one when?**
+
+Both reserve resources on a compute node; they differ in where *you* end up.
+
+- **`srun --pty bash`** does the request *and* hands you a shell **on the
+  compute node** in one step. Your terminal is now on the node; everything
+  you type runs there. Simplest for "give me a beefy machine to work on."
+  `exit` ends the shell *and* releases the allocation — one and done.
+- **`salloc`** grants the allocation but **leaves you on the login node**.
+  The allocation persists in the background, and you launch work into it as
+  separate `srun` steps (`srun Rscript step1.R`, then `srun Rscript
+  step2.R`, ...). Better when you want one reservation to survive several
+  commands, or to keep editing files on the login node between runs. Each
+  step is also accounted separately in `sacct`. `exit` (or `scancel`)
+  releases it.
+
+Rule of thumb: exploring or debugging interactively → `srun --pty bash`;
+orchestrating several discrete steps inside one reservation → `salloc`.
+Either way, the conda setup is identical: load the module and activate in
+whatever shell the work actually runs in.
+:::
+
+## In SLURM batch scripts (`sbatch`)
+
+A batch job starts as a **fresh shell on a different machine**. Nothing from
+your login session — no loaded modules, no activated environment — carries
+over. So the script must rebuild its environment from scratch, right after
+the `#SBATCH` directives:
+
+```bash
+module purge                        # start clean: drop any inherited modules
+module load miniconda3/20260319     # make conda exist in the job's shell
+conda activate myenv-20261206       # point PATH into the env
+```
+
+For R environments, add one more line:
+
+```bash
+export R_LIBS_USER=""
+```
+
+Context: R searches several library locations, including a personal one at
+`~/R/...`. If you ever installed packages there (say, back when using
+`module load R`), a stale or half-built copy can silently *shadow* the
+environment's copy and produce baffling version errors. Emptying
+`R_LIBS_USER` confines R to the environment's own library — cheap insurance.
+
+::: {.callout-tip}
+**Bake the variable into the environment instead.** Conda can attach
+environment variables to an env, set automatically on every activation:
+
+```bash
+conda env config vars set R_LIBS_USER="" -n myenv-20261206
+```
+
+(One-time, after the env exists; `conda env config vars list -n ...` shows
+what's set.) After this, the `export R_LIBS_USER=""` line can disappear
+from every script and instruction — interactive shells, batch jobs, and
+other people activating a shared env all get it for free. The trade-off is
+that it's invisible unless you know to look, so note it in the recipe's
+comments. Especially worth doing for a shared workshop env, where it's one
+less line participants can forget.
+:::
+
+::: {.callout-note}
+`module purge` before `module load` is deliberate: it guarantees the job's
+module state is exactly what the script says, no matter what the submitting
+shell looked like. Scripts that state their full environment are the ones
+that still work in six months.
+:::
+
+A complete, copy-pasteable script lives in the Appendix at the bottom.
+
+## Combining Lmod and conda: leaner environments
+
+Modules and environments aren't rivals — a well-designed job uses both, and
+the division of labor keeps environments smaller. The decision test is one
+question:
+
+> **Does R `library()` it?** → it must come from the env.
+> **Is it a program R merely shells out to, or that runs beside R?** → module
+> candidate.
+
+**Where the hybrid wins:**
+
+- **Standalone binaries** the pipeline calls but R never links against —
+  CellRanger is the canonical case (10+ GB, licensed, and never on conda).
+  The workshop's own scripts already do this:
+  `module load cellranger/9.0.0 || export PATH=...` — module first, manual
+  install as fallback. (On Talapas2 today the cellranger module is stuck at
+  3.0.2, so the fallback is the live path — `module -t avail cellranger`
+  before trusting the module.) Same logic for samtools-class CLI tools when
+  a module exists (`samtools/1.19`, `star/2.7.11b`, `bedtools`, ... do): zero bytes in your env, zero chance of conflicting with R.
+- **Compilers — the biggest size win.** The pipeline recipe carries
+  `c-compiler`/`cxx-compiler`/`fortran-compiler`/`make` (~1 GB) solely for
+  the one-time `install_github()` step. Alternative: drop them from the yml
+  and `module load gcc` (Talapas2 has `gcc/13.1.0` and `gcc/15.2.0`) just
+  for that install, shrinking every env built from the recipe.
+
+::: {.callout-warning}
+**The compiler trade-off, stated honestly:** conda-forge packages are
+built with conda's own toolchain. Compiling an R package with the
+system/module gcc against conda's libraries *usually* works — but C++
+packages occasionally hit ABI mismatches that surface as cryptic load-time
+errors. Keeping the compilers in the recipe is the "never debug this"
+option; the module-gcc route is the lean option. Pick one per project and
+write it down.
+:::
+
+**The hard boundary:** the R stack itself cannot be split. `module load R`
+with conda-installed packages, or module-installed packages with conda's R,
+both mean two different Rs fighting over one library path — the failure is
+guaranteed, just delayed. Everything R loads comes from exactly one place.
+
+## Environments in Open OnDemand (Jupyter)
+
+Talapas's browser portal, [Open OnDemand](https://uoracs.github.io/talapas2-knowledge-base/docs/open_ondemand/),
+runs Jupyter on compute nodes — and a conda environment can appear there as
+a selectable kernel, so notebook work uses exactly the same stack as your
+scripts and batch jobs.
+
+**Python env as a kernel** (one-time, env active on a login node):
+
+```bash
+conda install ipykernel
+python -m ipykernel install --user --name myenv-20261206 \
+       --display-name "Python (myenv-20261206)"
+```
+
+**R env as a kernel** — same idea via IRkernel:
+
+```bash
+conda install r-irkernel
+Rscript -e 'IRkernel::installspec(name = "myenv-20261206", displayname = "R (myenv-20261206)")'
+```
+
+Both write a small kernel spec into `~/.local/share/jupyter/kernels/` that
+points at the env's interpreter; the env itself doesn't move or change.
+Next Jupyter session in OnDemand, the kernel is in the launcher menu.
+
+Scope note: this is the Jupyter route. OnDemand's **RStudio** app runs
+against Talapas's own R, not a conda env — the hard boundary above applies,
+so for RStudio-style work in the workshop env, the supported paths are
+Jupyter-with-IRkernel or VS Code attached over Remote-SSH (Tutorial 09's
+setup) with the env activated in its terminal.
+
+## Where environments live: home vs. PIRG project space
+
+By default everything conda-related lands in your **home directory**:
+environments in `~/.conda/envs/<name>`, plus a **package cache** in
+`~/.conda/pkgs` where conda keeps every downloaded archive so rebuilds don't
+re-download. The cache grows quietly; reclaim it anytime with
+`conda clean --all` (environments are untouched — only the cache clears).
+
+The three storage tiers, and how environments fit each (quotas verified
+against the RACS KB storage page, Dec 2026):
+
+| Location | Quota | Environments? |
+|---|---|---|
+| `/home/<duckid>` | 250 GB per user, free | Default spot. Fine for a few envs — a big R/Bioconductor stack runs ~8–10 GB (`du -sh ~/.conda/envs/*`), and cache + envs together sneak up on the quota. |
+| `/projects/<pirg>` | 2 TB per PIRG, free (shared by the whole group) | Best for envs the lab shares, or when home gets tight. Counts against the *group's* space. |
+| `/scratch/<pirg>` | 20 TB per PIRG, free | **Never.** Strict 90-day purge — anything not accessed in 90 days is deleted, so an env quietly loses pieces and breaks weeks later. |
+
+Note that scratch (like the project quota) is per-PIRG, not per-user. And
+none of this is backed up: RACS states plainly that you are responsible for
+backing up your own data — snapshots exist but can't be relied on. For
+environments that's no threat (the recipe rebuilds them), which is one more
+argument for keeping `environment.yml` in a git repo.
+
+### Knowing your PIRG's layout (it matters for where envs go)
+
+RACS has used two layouts for `/projects/<pirg>`, and which one you have
+determines both where to put environments and who can see them:
+
+- **Legacy layout** (PIRGs carried over from Talapas 1): the project space
+  contains a `shared/` directory plus a named directory per member
+  (`/projects/<pirg>/<duckid>`). Everyone can read and write in `shared/`;
+  your named directory is effectively yours. Your home directory has a
+  symlink pointing at your own folder.
+- **Current layout** (PIRGs created on Talapas2): the project space starts
+  *flat* — no per-user folders, no `shared/` — and the PI organizes it
+  however suits the group. Group permissions are `rwx` throughout, so **the
+  whole PIRG can read and write everything in it**.
+
+One `ls /projects/<pirg>` tells you which you have. The practical rules
+that follow:
+
+- **Private-ish env** → legacy: your named folder
+  (`/projects/<pirg>/<duckid>/envs/`); current layout: a folder you make
+  with your name on it — but know that in the current layout it's private
+  by convention only, since the group can write anywhere.
+- **Shared env** → legacy: under `shared/`
+  (`/projects/<pirg>/shared/envs/`); current layout: whatever top-level
+  spot the group agrees on (e.g., `/projects/<pirg>/envs/`).
+
+### Home folder vs. your folder in the PIRG
+
+Both are "yours" — the differences are quota, audience, and purpose:
+
+| | `/home/<duckid>` | `/projects/<pirg>/<duckid>` (or your folder) |
+|---|---|---|
+| Quota it draws on | Your personal 250 GB | The group's 2 TB |
+| Who can see it | Only you, always | Legacy: only you. Current layout: the whole PIRG |
+| Good for | Personal envs, dotfiles, small private work | Envs and data tied to lab projects; anything big |
+| Watch out | Envs + conda cache quietly eat the quota | You're spending shared space — big envs are a group decision |
+
+Rule of thumb: an environment for *your* exploratory work → home, until
+quota argues otherwise. An environment tied to a *lab project or workshop* →
+PIRG space, where it draws on group quota and (in the right folder) the
+group can use it.
+
+**Putting an environment in PIRG project space** — build it with `--prefix`
+(a path) instead of `--name`; here, into your own folder:
+
+```bash
+conda env create --prefix /projects/<pirg>/<duckid>/envs/scrnaseq-20261206 \
+                 -f environment.yml
+```
+
+Activation then uses the path rather than a name:
+
+```bash
+conda activate /projects/<pirg>/<duckid>/envs/scrnaseq-20261206
+```
+
+(That path goes verbatim into batch scripts too.) If typing paths gets old,
+register the directory once —
+
+```bash
+conda config --append envs_dirs /projects/<pirg>/<duckid>/envs
+```
+
+— and from then on those environments show up in `conda env list` and
+activate by bare name, exactly like home-directory ones.
+
+**Relocating the package cache too:** if home quota is the binding
+constraint, the cache can move the same way:
+
+```bash
+conda config --add pkgs_dirs /projects/<pirg>/<duckid>/conda_pkgs
+```
+
+New downloads then land in project space. Pair this with PIRG-located envs
+and conda barely touches your home directory at all.
+
+::: {.callout-tip}
+**Which to choose?** Personal experimentation → home. Anything a workshop
+or the whole lab runs, or any env over a few GB when home is crowded →
+PIRG project space. The `--prefix` env is byte-for-byte the same thing as
+a named one; only its address differs.
+:::
+
+## Shared environments: the lab and the workshop
+
+A `--prefix` environment in `/projects/<pirg>` isn't just *your* env in a
+bigger closet — built in the right folder (see the layout rules above), it's
+readable by the whole PIRG, which turns "everyone builds their own" into
+"one person builds, everyone activates." Two contexts where that matters:
+
+**The lab.** Keep communal, stable stacks in the group-writable part of the
+project space rather than under one person's folder — that's `shared/` in
+the legacy layout, or an agreed top-level folder in the current flat layout:
+
+```
+/projects/<pirg>/shared/envs/scrnaseq-20261206/   ← communal (legacy layout)
+/projects/<pirg>/envs/scrnaseq-20261206/          ← communal (current layout)
+/projects/<pirg>/<duckid>/envs/...                ← personal, experimental
+```
+
+(Members of a legacy PIRG can write only in `shared/` and their own named
+folder — so `shared/envs/` is the *only* place a communal env can live
+there.) Any member activates by path, or registers the envs folder in their
+own `envs_dirs`. The recipe lives in a repo; the env directory name carries
+the date; everyone's results come from literally the same binaries — which
+is a stronger reproducibility statement than "we used the same recipe."
+
+Ground rules that keep shared envs healthy:
+
+- **Use it, don't install into it.** The builder owns the files; everyone
+  else treats it as read-only. Changes go through the recipe: edit
+  `environment.yml`, build a new dated env alongside, retire the old one
+  when nobody's jobs reference it.
+- **Permissions:** in the current flat layout, group `rwx` is the project
+  default and envs built there are group-readable out of the box. In the
+  legacy layout, `shared/` is group-readable by design — but if a labmate
+  still can't activate (builder's umask was restrictive), the fix is
+  `chmod -R g+rX /projects/<pirg>/shared/envs/<name>` (group read +
+  traverse). An env built in your *named* legacy folder can't be fixed this
+  way for the group — rebuild it in `shared/`.
+- **Name an owner.** One person per env who rebuilds it when the recipe
+  changes — "everyone's env" with no owner rots.
+
+**The workshop.** The same pattern, with arithmetic: ~20 participants each
+building a ~10 GB env at 15–30 minutes apiece means hours of login-node
+churn and ~200 GB of identical bytes on Friday morning. Instead: build
+**one** env in the group-writable envs folder the week before
+(`/projects/<pirg>/shared/envs/` on a legacy PIRG), run the GitHub installs
+into it once, and participants' entire setup collapses to two lines:
+
+```bash
+module load miniconda3/20260319
+conda activate /projects/<pirg>/shared/envs/scrnaseq-20261206
+```
+
+(Participants from *outside* the PIRG can't reach it at all — project space
+is group-only. A workshop with external attendees either gets everyone added
+to a PIRG — RACS creates academic/class PIRGs for exactly this — or falls
+back to each person building from the recipe.)
+
+One wrinkle: the software is shared, but **data caches are per-user** —
+ExperimentHub (`muscData`) and SeuratData download into each person's
+`~/.cache` / home library. So participants still each run the two pre-cache
+lines (fast, a few hundred MB) on a login node before jobs:
+
+```bash
+Rscript -e 'invisible(muscData::Kang18_8vs8())'
+Rscript -e 'SeuratData::InstallData("pbmcref")'
+```
+
+Keep the "build your own from the recipe" path in the tutorial as the
+teaching version; the shared env is the logistics version. They're the same
+recipe — that's the point.
+
+## Updating an environment
+
+Two paths, one rule: **the recipe stays the source of truth.**
+
+**The clean path (default):** edit `environment.yml` — add the package, bump
+the name's date — and build fresh:
+
+```bash
+conda env create --solver=libmamba -f environment.yml   # new dated env
+```
+
+Old env keeps running old jobs; new env takes over when you're ready;
+`conda env remove` the old one later. This is why the date suffix exists.
+
+**The quick path (mid-analysis, small addition):** install into the live
+env, then *immediately* record it in the yml by hand:
+
+```bash
+conda activate myenv-20261206
+conda install -c bioconda bioconductor-complexheatmap
+# ...and add "- bioconductor-complexheatmap" to environment.yml NOW
+```
+
+The failure mode this guards against: an env accumulates three undocumented
+`conda install`s, the recipe silently stops describing reality, and the next
+rebuild — yours in six months, or a collaborator's tomorrow — produces a
+*different* environment that fails mysteriously. An unrecorded install is a
+future bug with a delay timer.
+
+(For shared PIRG envs, skip the quick path entirely — recipe + fresh build
+only, as above.)
+
+## Sharing, exporting, and the methods section
+
+Three different exports for three different purposes:
+
+```bash
+conda env export --from-history > environment.yml     # the portable recipe
+conda env export > environment-full.yml               # the exact snapshot
+conda list --explicit > environment-lock.txt          # the lockfile
+```
+
+- **`--from-history`** writes only what you *explicitly asked for* — the
+  clean, portable recipe that solves anywhere and belongs in the repo.
+- **The full export** pins every resolved package with exact versions and
+  builds: the honest receipt of what an analysis actually ran on. Brittle
+  for rebuilding elsewhere (one platform-specific build string and the
+  solve fails on another OS).
+- **The lockfile** lists the exact package URLs; `conda create --name x
+  --file environment-lock.txt` rebuilds the environment *byte-for-byte*
+  with no solver involved — same platform only (linux-64 → linux-64).
+
+**For a publication:** commit the recipe to the paper's repo, archive the
+full export and/or lockfile with the analysis outputs, and quote
+`sessionInfo()` in supplementary methods. That trio answers both referee
+questions: "what did you run?" (export) and "how do I run it?" (recipe).
+
+::: {.callout-note}
+The step beyond, when reviewers or collaborators are on different systems
+entirely: **Apptainer containers** (formerly Singularity), which package
+the OS layer too and run on HPC systems without root. Overkill for
+day-to-day Talapas work — the recipe + lockfile covers the lab — but worth
+knowing the name; see the RACS KB for Talapas's container support.
+:::
+
+## Deleting
+
+```bash
+conda env remove --name test-20261206            # named env
+conda env remove --prefix /projects/<pirg>/...   # path-based env
+```
+
+Removes that one directory. Nothing else references it, so this is always
+safe — and if the recipe is in the repo, it's always recoverable.
+
+## Troubleshooting
+
+| Symptom | What it means | Fix |
+|---|---|---|
+| `conda: command not found` | This shell hasn't loaded the module | `module load miniconda3/20260319` — needed in every shell and every batch script |
+| `conda activate` fails in a batch script ("Run 'conda init'...") | The job shell has conda on PATH but not conda's shell function | Add `eval "$(conda shell.bash hook)"` after the module load, then activate |
+| `UnsatisfiableError` / `libmamba` conflict during create | The solver can't reconcile two pins — classically `r-base=4.5` vs. a package only built for another R | Read the *first* conflict pair in the message; loosen or update the offending pin. Don't remove the r-base pin blindly — see Gotchas |
+| `Disk quota exceeded` mid-create | Home hit 250 GB; envs + `~/.conda/pkgs` cache are the usual culprits | `conda clean --all`; longer term, move envs (`--prefix`) and cache (`pkgs_dirs`) to `/projects/<pirg>` |
+| Env active, but R loads the wrong package version | A personal `~/R` library is shadowing the env's library | `Rscript -e '.libPaths()'` to confirm; `export R_LIBS_USER=""` to fix |
+| `install_github()` fails with a missing header or `cannot find -l<name>` | A system library the package compiles against isn't in the env | `conda install` the conda-forge package that provides it (search the error's library name), then rerun the install |
+
+General diagnostic order: `which R` → `.libPaths()` → `conda list | grep
+<pkg>` → read the actual error message slowly. In that order, most problems
+fall out at step one or two.
+
+## Gotchas learned the hard way
+
+- **R environments: pin `r-base`.** Bioconda's Bioconductor builds target
+  one R minor version (R 4.5 as of Dec 2026), while conda-forge's `r-base`
+  runs ahead (4.6+). Left unpinned, the solver may pick an R that *no*
+  Bioconductor package supports, and either fail cryptically or quietly
+  downgrade half the stack. Pin it (`r-base=4.5`) and update the pin
+  consciously when Bioconductor moves.
+- **Never mix module R with conda R.** Inside an env, R and every package
+  come from the env. `module load R` alongside an activated env puts two
+  different Rs on `PATH` and invites library clashes. One or the other,
+  never both. (Modules for *non-R* tools are fine and encouraged — see
+  "Combining Lmod and conda.")
+- **Compute nodes may lack internet.** Anything that downloads —
+  `conda env create`, GitHub package installs, dataset caching
+  (ExperimentHub, SeuratData) — happens on a **login node**. Jobs then run
+  offline against what's already on disk.
+- **GitHub-only R packages** (SeuratData, Azimuth, presto, SeuratDisk...)
+  aren't on any conda channel. Install them *into the active env* with
+  `Rscript -e 'remotes::install_github("owner/repo")'`. For this to compile
+  cleanly, either keep the build tools (`r-remotes`, `c-compiler`,
+  `cxx-compiler`, `fortran-compiler`, `make`) in the recipe, or use the
+  module-gcc alternative — trade-offs in "Combining Lmod and conda."
+- **pip inside an env is fine** for Python packages conda lacks — activate
+  first so pip installs into the env, and do conda installs before pip ones
+  (conda doesn't track what pip changes, so pip goes last).
+- **Don't install into `base`.** The `base` environment belongs to the
+  miniconda3 module — it's shared and may be read-only. Named environments
+  only.
+
+## Appendix: batch script template
+
+A complete, minimal script — copy, fill in the four `<...>` slots, submit
+with `sbatch`:
+
+```bash
+#!/bin/bash
+#SBATCH --account=<pirg>
+#SBATCH --partition=compute
+#SBATCH --job-name=<myjob>
+#SBATCH --output=logs/%x_%j.out
+#SBATCH --error=logs/%x_%j.err
+#SBATCH --time=04:00:00
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=32G
+
+set -euo pipefail           # die on first error, not silently at step 3
+
+# --- environment: rebuild from scratch; nothing survives from login shell ---
+module purge
+module load miniconda3/20260319
+conda activate <env-name-or-path>
+export R_LIBS_USER=""       # R envs only: keep ~/R from shadowing the env
+                            # (redundant if baked in via conda env config vars)
+
+# --- work ---
+Rscript <my_script.R>
+```
+
+Prerequisite once per project folder: `mkdir -p logs` (SLURM won't create
+the output directory and the job dies instantly without it). The workshop's
+production version of this pattern is
+`Exercise_Folder/scripts/run_core_pipeline.sbatch`.
+
+## References
+
+- RACS: How-To Create Personal Conda Environments —
+  <https://uoracs.github.io/talapas2-knowledge-base/docs/how-to_articles/how-to_create_personal_conda_envs>
+- RACS: Software section (Conda, R, Apptainer, Jupyter, LMOD how-tos) —
+  <https://uoracs.github.io/talapas2-knowledge-base/docs/software>
+- RACS: Storage (quotas, directory structure, project permissions) —
+  <https://uoracs.github.io/talapas2-knowledge-base/docs/storage>
+- Talapas Knowledge Base — <https://uoracs.github.io/talapas2-knowledge-base/>
+- Workshop-specific setup: `Exercise_Folder/scripts/environment_r.yml` + `environment_python.yml` and
+  Tutorial 11 — Software Environments
+
+---
+
+*Facts last verified **2026-12-07**: storage quotas (250 GB home / 2 TB
+PIRG / 20 TB scratch), the 90-day scratch purge, and the PIRG layouts against
+the RACS Knowledge Base; module names against a live `module -t avail` from
+login1 — conda modules present: `miniconda3/20240410`, `miniconda3/20260319`
+(plus `miniforge3/20240410`, `miniforge3/20260327`); R modules: 4.3.x, 4.4.2,
+4.6.1 (no 4.4.0); cellranger module: 3.0.2 only; tmux/3.4 and gcc 13/15
+present. Bioconda's Bioconductor builds targeted R 4.5 on that date — recheck
+the `r-base` pin when rebuilding after a Bioconductor release.*

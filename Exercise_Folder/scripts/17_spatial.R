@@ -1,23 +1,23 @@
 #!/usr/bin/env Rscript
-# Talapas analysis pipeline 16 — parallels laptop Tutorial 16 (Spatial / Visium).
+# Talapas analysis pipeline 16 — parallels laptop Tutorial 17 (Spatial / Visium).
 # Standalone bonus track. Dataset: stxBrain (10x Visium adult mouse brain) via SeuratData.
-# Learning notebook: Exercise_Folder/Tutorial_16_Spatial_Transcriptomics.qmd
-# Run:  sbatch --job-name=spatial --mem=64G run_rscript.sbatch 16_spatial.R
+# Learning notebook: Exercise_Folder/Tutorial_17_Spatial_Transcriptomics.qmd
+# Run:  sbatch --job-name=spatial --mem=64G run_rscript.sbatch 17_spatial.R
 # Out:  ../data/brain_spatial_integrated.rds
-# Figures/tables (match the Mod16 notebook filenames): ../output/Mod16/Mod16_C*_*
+# Figures/tables (match the Mod17 notebook filenames): ../output/Mod17/Mod16_C*_*
 
 suppressPackageStartupMessages({
   library(Seurat); library(SeuratData); library(tidyverse); library(patchwork)
 })
 set.seed(2026)
 DATA_DIR <- Sys.getenv("DATA_DIR", "../data")
-OUT_DIR <- Sys.getenv("OUT_DIR", "../output/Mod16") # figures/tables, named to match Tutorial_16.qmd
+OUT_DIR <- Sys.getenv("OUT_DIR", "../output/Mod17") # figures/tables, named to match Tutorial_16.qmd
 dir.create(DATA_DIR, showWarnings = FALSE, recursive = TRUE)
 dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 message("[dirs] data -> ", normalizePath(DATA_DIR), "  |  figures/tables -> ", normalizePath(OUT_DIR))
 
 # --- Figure saving --------------------------------------------------------
-# save_fig(): write each figure as .png + .svg (vector). See Tutorial_16_Spatial_Transcriptomics.qmd.
+# save_fig(): write each figure as .png + .svg (vector). See Tutorial_17_Spatial_Transcriptomics.qmd.
 save_fig <- function(filename, plot, width, height, dpi = 300, ...) {
   ggplot2::ggsave(filename, plot, width = width, height = height, dpi = dpi, ...)
   svg_path <- paste0(tools::file_path_sans_ext(filename), ".svg")
@@ -48,7 +48,7 @@ p_qc_vln <- VlnPlot(ant, features = c("nCount_Spatial", "nFeature_Spatial", "per
 p_qc_vln <- p_qc_vln + plot_annotation(
   title    = "Per-spot QC metrics — stxBrain anterior section",
   subtitle = "UMIs/spot, genes/spot and mitochondrial % distributions",
-  caption  = "Module 16 · Spatial Transcriptomics")
+  caption  = "Module 17 · Spatial Transcriptomics")
 save_fig(file.path(OUT_DIR, "Mod16_C3_qc_violins.png"), p_qc_vln, width = 10, height = 4, dpi = 300)
 
 # Figure out: spatial QC overlay on the tissue (Mod16_C3)
@@ -57,7 +57,7 @@ p_qc_spatial <- SpatialFeaturePlot(ant, features = c("nCount_Spatial", "percent.
 p_qc_spatial <- p_qc_spatial + plot_annotation(
   title    = "Spatial QC overlay — stxBrain anterior section",
   subtitle = "UMIs/spot and mitochondrial % on the histology image",
-  caption  = "Module 16 · Spatial Transcriptomics")
+  caption  = "Module 17 · Spatial Transcriptomics")
 save_fig(file.path(OUT_DIR, "Mod16_C3_qc_spatial.png"), p_qc_spatial, width = 10, height = 5, dpi = 300)
 
 # Step 3 — SCTransform normalization (recommended for Visium's wider dynamic range)
@@ -70,7 +70,7 @@ p_markers_ant <- SpatialFeaturePlot(ant, features = c("Hpca", "Plp1", "Sst"),
   plot_annotation(
     title    = "Anatomical markers on tissue — anterior section",
     subtitle = "Hpca (hippocampus), Plp1 (white matter), Sst (interneurons)",
-    caption  = "Module 16 · Spatial Transcriptomics")
+    caption  = "Module 17 · Spatial Transcriptomics")
 save_fig(file.path(OUT_DIR, "Mod16_C5_markers_anterior.png"), p_markers_ant, width = 12, height = 4, dpi = 300)
 
 p_markers_post <- SpatialFeaturePlot(post, features = c("Hpca", "Plp1", "Pcp4"),
@@ -78,7 +78,7 @@ p_markers_post <- SpatialFeaturePlot(post, features = c("Hpca", "Plp1", "Pcp4"),
   plot_annotation(
     title    = "Anatomical markers on tissue — posterior section",
     subtitle = "Hpca (hippocampus), Plp1 (white matter), Pcp4 (cerebellum)",
-    caption  = "Module 16 · Spatial Transcriptomics")
+    caption  = "Module 17 · Spatial Transcriptomics")
 save_fig(file.path(OUT_DIR, "Mod16_C5_markers_posterior.png"), p_markers_post, width = 12, height = 4, dpi = 300)
 
 # Step 5 — Cluster spots on the anterior section (notebook Mod16_C6); also needed so the
@@ -97,7 +97,7 @@ p_tis  <- SpatialDimPlot(ant, label = TRUE, label.size = 3) +
 p_cluster <- (p_umap + p_tis) + plot_annotation(
   title    = "Spot clustering — stxBrain anterior section",
   subtitle = "SNN clusters on the SCT assay, in UMAP space and on the histology image",
-  caption  = "Module 16 · Spatial Transcriptomics")
+  caption  = "Module 17 · Spatial Transcriptomics")
 save_fig(file.path(OUT_DIR, "Mod16_C6_anterior_clusters.png"), p_cluster, width = 12, height = 5, dpi = 300)
 
 # Step 6 — Spatially variable features on the anterior section (Moran's I)
@@ -112,7 +112,7 @@ p_svf <- SpatialFeaturePlot(ant, features = top_sv, ncol = 3, alpha = c(0.1, 1))
   plot_annotation(
     title    = "Top spatially variable features (Moran's I) — anterior section",
     subtitle = "Genes whose expression has the strongest spatial structure",
-    caption  = "Module 16 · Spatial Transcriptomics")
+    caption  = "Module 17 · Spatial Transcriptomics")
 save_fig(file.path(OUT_DIR, "Mod16_C7_spatially_variable_features.png"), p_svf, width = 12, height = 7, dpi = 300)
 
 # Step 7 — Merge anterior + posterior and joint-cluster (SCT integration)
@@ -132,7 +132,7 @@ p_int_umap <- DimPlot(brain, group.by = c("slice", "seurat_clusters")) +
   plot_annotation(
     title    = "Integrated UMAP — anterior + posterior sections",
     subtitle = "Coloured by section of origin and by joint cluster",
-    caption  = "Module 16 · Spatial Transcriptomics")
+    caption  = "Module 17 · Spatial Transcriptomics")
 save_fig(file.path(OUT_DIR, "Mod16_C8_integrated_umap.png"), p_int_umap, width = 12, height = 5, dpi = 300)
 
 # Figure out: joint clusters mapped back onto each section (Mod16_C8)
@@ -140,9 +140,9 @@ p_int_spatial <- SpatialDimPlot(brain, label = TRUE) +
   plot_annotation(
     title    = "Integrated clusters on tissue — both sections",
     subtitle = "Joint cluster assignments mapped back onto each section",
-    caption  = "Module 16 · Spatial Transcriptomics")
+    caption  = "Module 17 · Spatial Transcriptomics")
 save_fig(file.path(OUT_DIR, "Mod16_C8_integrated_spatial_clusters.png"), p_int_spatial, width = 10, height = 5, dpi = 300)
 
 saveRDS(brain, file.path(DATA_DIR, "brain_spatial_integrated.rds"))
 cat("Wrote", file.path(DATA_DIR, "brain_spatial_integrated.rds"), "with", ncol(brain), "spots\n")
-cat("Wrote Mod16 figures/tables to", OUT_DIR, "\n")
+cat("Wrote Mod17 figures/tables to", OUT_DIR, "\n")

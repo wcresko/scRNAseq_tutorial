@@ -68,7 +68,7 @@ Most analyses you've done on bulk RNA-seq apply at a new resolution to scRNA-seq
 - The basic measurement is **count of reads / UMIs per gene**
 - Statistical concerns — normalization, batch effects, multiple testing, replication — are the same
 - DE analyses (Chapter 6) reuse the bulk DESeq2 model[@love2014deseq2] after **pseudobulk aggregation**
-- WGCNA (Chapter 13) was a bulk method; it adapts to single-cell with care
+- WGCNA (Chapter 14) was a bulk method; it adapts to single-cell with care
 - Functional enrichment (Chapter 7) is unchanged — same tools, same gene sets
 
 If you've done bulk RNA-seq, much of scRNA-seq is the same scaffolding at a new resolution.
@@ -125,7 +125,7 @@ The eight core modules of this workshop form a strict dependency chain: each ste
 
 ### 0.5.1 The 10x Chromium chemistry, in one paragraph
 
-The dominant single-cell platform in 2026 is 10x Genomics' Chromium controller[@zheng2017chromium]. Cells in suspension are encapsulated one-per-droplet alongside a barcoded gel bead (a "GEM"). Each bead carries primers with the same **cell barcode** (16 bp, identifying the droplet) and unique **UMIs** (identifying the molecule; UMI length is chemistry-dependent — 10 bp in 3' v2, 12 bp in 3' v3). Inside the droplet, mRNA is reverse-transcribed using the bead's primer; cDNA inherits both the cell barcode and the UMI. After PCR and Illumina sequencing, every read carries: a cell barcode (which cell), a UMI (which original molecule — collapse PCR duplicates), and a cDNA sequence (which gene). The result, after `cellranger count` runs, is a **cell × gene UMI counts matrix** — the input to Chapter 1. The droplet-barcoding idea was introduced by Drop-seq and inDrops[@macosko2015dropseq; @klein2015indrop] and commercialized by 10x. See [Appendix A §§ 4–5](Appendix_A_SC_Biology_Refresher.html) for the full chemistry detail and [Chapter 11](Chapter_11_CellRanger.html) for what Cell Ranger does to the reads.
+The dominant single-cell platform in 2026 is 10x Genomics' Chromium controller[@zheng2017chromium]. Cells in suspension are encapsulated one-per-droplet alongside a barcoded gel bead (a "GEM"). Each bead carries primers with the same **cell barcode** (16 bp, identifying the droplet) and unique **UMIs** (identifying the molecule; UMI length is chemistry-dependent — 10 bp in 3' v2, 12 bp in 3' v3). Inside the droplet, mRNA is reverse-transcribed using the bead's primer; cDNA inherits both the cell barcode and the UMI. After PCR and Illumina sequencing, every read carries: a cell barcode (which cell), a UMI (which original molecule — collapse PCR duplicates), and a cDNA sequence (which gene). The result, after `cellranger count` runs, is a **cell × gene UMI counts matrix** — the input to Chapter 1. The droplet-barcoding idea was introduced by Drop-seq and inDrops[@macosko2015dropseq; @klein2015indrop] and commercialized by 10x. See [Appendix A §§ 4–5](Appendix_A_SC_Biology_Refresher.html) for the full chemistry detail and [Chapter 12](Chapter_12_CellRanger.html) for what Cell Ranger does to the reads.
 
 ### 0.5.2 Major technology families
 
@@ -153,7 +153,7 @@ A polyA-capture catch worth knowing: 3′ capture piles reads up at the **3′ e
 
 ### 0.5.4 Cells vs. nuclei, and multi-omic readouts
 
-**Cells** capture mature cytoplasmic mRNA (richer counts; required for surface-protein readouts). **Nuclei (snRNA-seq)** work on frozen / hard-to-dissociate tissue and large or fragile cell types, and are required for snATAC — but yield fewer transcripts. On the Chromium, the same partitioning chemistry can add modalities to the same cells: **ATAC** (open chromatin, alone or jointly with RNA as Multiome — [Chapter 15](Chapter_15_ATAC.html)), **cell-surface protein** (CITE-seq), **immune repertoire** (5′ V(D)J), and **CRISPR perturbations** (Perturb-seq). **Sample multiplexing** (CellPlex/hashing, or natural-genotype demultiplexing — the design used by the workshop's `ifnb` dataset[@kang2017multiplexed]) pools several samples in one run to cut per-sample cost and share a doublet/batch structure.
+**Cells** capture mature cytoplasmic mRNA (richer counts; required for surface-protein readouts). **Nuclei (snRNA-seq)** work on frozen / hard-to-dissociate tissue and large or fragile cell types, and are required for snATAC — but yield fewer transcripts. On the Chromium, the same partitioning chemistry can add modalities to the same cells: **ATAC** (open chromatin, alone or jointly with RNA as Multiome — [Chapter 16](Chapter_16_ATAC.html)), **cell-surface protein** (CITE-seq), **immune repertoire** (5′ V(D)J), and **CRISPR perturbations** (Perturb-seq). **Sample multiplexing** (CellPlex/hashing, or natural-genotype demultiplexing — the design used by the workshop's `ifnb` dataset[@kang2017multiplexed]) pools several samples in one run to cut per-sample cost and share a doublet/batch structure.
 
 ### 0.5.5 Platform choice changes results, not just cost
 
@@ -169,7 +169,7 @@ In a 10x Chromium run, reverse transcription begins from the 3′ end of each mR
 
 ## 0.6 From reads to a count matrix
 
-The raw output of the sequencer is BCL files, converted to **FASTQ** (R1 = cell barcode + UMI, R2 = transcript). A quantifier turns those into the cell × gene matrix. The main tools are **Cell Ranger** (10x's official pipeline, built on the STAR aligner[@dobin2013star]), **STARsolo**[@kaminow2021starsolo], **alevin-fry / salmon**[@srivastava2019alevin], and **kb-python (kallisto | bustools)**[@melsted2021kallistobustools]. They reimplement the same core logic — barcode correction, UMI deduplication[@smith2017umitools], and count assignment — with different speed and flexibility trade-offs, and all converge on a counts matrix that Seurat or Scanpy can read. `cellranger count` itself is a fixed sequence (trim → STAR align → barcode correction → UMI correction → count assignment → unfiltered matrix → cell calling with OrdMag + EmptyDrops[@lun2019emptydrops] → filtered matrix); the details are in [Chapter 11](Chapter_11_CellRanger.html). The **filtered** matrix is where Chapter 1 (QC) picks up — but Cell Ranger's cell-calling is not the last word, and you still QC afterward.
+The raw output of the sequencer is BCL files, converted to **FASTQ** (R1 = cell barcode + UMI, R2 = transcript). A quantifier turns those into the cell × gene matrix. The main tools are **Cell Ranger** (10x's official pipeline, built on the STAR aligner[@dobin2013star]), **STARsolo**[@kaminow2021starsolo], **alevin-fry / salmon**[@srivastava2019alevin], and **kb-python (kallisto | bustools)**[@melsted2021kallistobustools]. They reimplement the same core logic — barcode correction, UMI deduplication[@smith2017umitools], and count assignment — with different speed and flexibility trade-offs, and all converge on a counts matrix that Seurat or Scanpy can read. `cellranger count` itself is a fixed sequence (trim → STAR align → barcode correction → UMI correction → count assignment → unfiltered matrix → cell calling with OrdMag + EmptyDrops[@lun2019emptydrops] → filtered matrix); the details are in [Chapter 12](Chapter_12_CellRanger.html). The **filtered** matrix is where Chapter 1 (QC) picks up — but Cell Ranger's cell-calling is not the last word, and you still QC afterward.
 
 ## 0.7 The data object you analyze
 
@@ -247,7 +247,7 @@ The minimum: a laptop with R ≥ 4.4, RStudio, ~10 GB free disk; comfort with `d
 
 - **Lecture:** [Lecture 00 — Tools and Foundational Concepts](../Lecture_Folder/Lecture_00_Tools_Found_Concepts.html)
 - **Biology background:** [Appendix A](Appendix_A_SC_Biology_Refresher.html)
-- **Raw-data processing in depth:** [Chapter 11 — Cell Ranger](Chapter_11_CellRanger.html)
+- **Raw-data processing in depth:** [Chapter 12 — Cell Ranger](Chapter_12_CellRanger.html)
 - **The full workshop schedule:** [Schedule](../Schedule.html)
 
 ## 0.13 Going further

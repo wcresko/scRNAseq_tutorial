@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Module 14 (Python) — RNA velocity with scVelo.
+Module 15 (Python) — RNA velocity with scVelo.
 
-Companion to the R script 14_trajectory_cellcomm.R (Slingshot pseudotime +
+Companion to the R script 15_trajectory_cellcomm.R (Slingshot pseudotime +
 CellChat communication) and the laptop notebook
-Exercise_Folder/Tutorial_14_Trajectory_CellCommunication.qmd.
+Exercise_Folder/Tutorial_15_Trajectory_CellCommunication.qmd.
 
 RNA velocity is a Python analysis (scVelo), so it lives in this .py file rather
 than the .R script. It needs a SPLICED/UNSPLICED count matrix — a .loom from
@@ -14,12 +14,12 @@ run from it (the most common reason a velocity run "fails" or returns flat
 arrows).
 
 Run locally (inside a Python env that has scvelo installed):
-    OUT_DIR=../output/Mod14 LOOM=../data/ifnb_velocyto.loom python 14_rna_velocity_scvelo.py
+    OUT_DIR=../output/Mod15 LOOM=../data/ifnb_velocyto.loom python 15_rna_velocity_scvelo.py
 
 Run on Talapas via SLURM (the Python sibling of run_rscript.sbatch):
     mkdir -p logs
     LOOM=../data/ifnb_velocyto.loom sbatch --job-name=velocity \
-        run_python.sbatch 14_rna_velocity_scvelo.py
+        run_python.sbatch 15_rna_velocity_scvelo.py
 
 Install once (choose one):
     pip install scvelo scanpy
@@ -31,7 +31,7 @@ import os
 import scanpy as sc
 import scvelo as scv
 
-OUT_DIR = os.environ.get("OUT_DIR", "../output/Mod14")
+OUT_DIR = os.environ.get("OUT_DIR", "../output/Mod15")
 LOOM = os.environ.get("LOOM", "../data/ifnb_velocyto.loom")
 os.makedirs(OUT_DIR, exist_ok=True)
 
@@ -58,11 +58,11 @@ scv.tl.recover_dynamics(adata, n_jobs=4)
 scv.tl.velocity(adata, mode="dynamical")
 scv.tl.velocity_graph(adata)
 
-# 5. Figure out: velocity stream on the UMAP embedding -> ../output/Mod14/.
+# 5. Figure out: velocity stream on the UMAP embedding -> ../output/Mod15/.
 scv.pl.velocity_embedding_stream(
     adata,
     basis="umap",
-    title="RNA velocity (scVelo, dynamical) — Module 14",
+    title="RNA velocity (scVelo, dynamical) — Module 15",
     save="Mod14_velocity_stream.png",
     show=False,
 )
@@ -70,4 +70,4 @@ scv.pl.velocity_embedding_stream(
 # 6. Save the AnnData (with velocity layers) for any downstream use.
 adata.write(os.path.join(OUT_DIR, "Mod14_scvelo.h5ad"))
 
-print(f"Wrote Mod14 RNA-velocity figure + h5ad to {OUT_DIR}")
+print(f"Wrote Mod15 RNA-velocity figure + h5ad to {OUT_DIR}")

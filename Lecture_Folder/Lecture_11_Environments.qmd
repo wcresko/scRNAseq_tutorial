@@ -1,0 +1,159 @@
+---
+title: "Lecture 11 — Software Environments on Talapas"
+author: "Bill Cresko"
+format:
+  revealjs:
+    footer: "Single Cell RNA-seq Workshop · Lecture 11 — Software Environments on Talapas"
+    transition: fade
+    transition-speed: slow
+    theme: default
+    slide-number: true
+    code-fold: false
+    code-overflow: wrap
+    code-line-numbers: true
+    highlight-style: github
+    embed-resources: true
+    css: cresko_style.css
+execute:
+  echo: true
+  warning: false
+  message: false
+editor: visual
+---
+
+# Lecture 11: Software Environments on Talapas {background-color="#2c3e50"}
+
+## Where this lecture fits
+
+::: incremental
+-   First **bonus module** — infrastructure, not analysis
+-   Every Talapas module (09–10 before it, 12–18 after it) runs **inside** the environments built here
+-   You met the R environment briefly in Module 09; today is the full picture
+-   Companion reading: [Chapter 11](../Resources_Folder/Chapter_11_Environments.html) · hands-on: [Tutorial 11](../Exercise_Folder/Tutorial_11_Environments.html)
+:::
+
+## The problem
+
+::: incremental
+-   An analysis is never "R" — it's R **+ Seurat + DESeq2 + miloR +** sixty packages behind them, at versions that coexist
+-   On a shared cluster you **can't install system-wide**
+-   The stack must be identical in **three places**: your terminal, an `srun` session, a batch job
+-   And it must still run next year, when the reviewer asks
+:::
+
+## Two layers of software on Talapas
+
+| | Lmod modules | Conda environments |
+|---|---|---|
+| Who installs | RACS | **You** |
+| Can you change it? | Load/unload only | Fully yours |
+| Scope | Per shell | Per shell (activate) |
+| Example | `module load miniconda3/20260319` | `conda activate scrnaseq-r-20261207` |
+
+::: incremental
+-   The decision rule: **does R `library()` it?** → environment. **Standalone program** (Cell Ranger, samtools)? → module or manual install
+-   Never split an R stack across the layers — `module load R` + conda packages = two Rs fighting over one library path
+:::
+
+## Environments are disposable; recipes are forever
+
+::: incremental
+-   An environment = **a directory** (~8–10 GB for our R stack) — bulky, rebuildable, disposable
+-   A recipe (`environment_r.yml`) = **a small text file** — channels + packages, under version control
+-   Anyone who builds from the recipe gets the same stack: that *is* reproducibility
+-   Date the names (`scrnaseq-r-20261207`): recipe changes → new date → fresh build beside the old one
+:::
+
+## The workshop's two environments
+
+| Environment | Recipe | Covers |
+|---|---|---|
+| `scrnaseq-r-20261207` | `environment_r.yml` | Core pipeline (09–10) + bonus R modules (14–18) |
+| `scrnaseq-py-20261207` | `environment_python.yml` | scVelo / RNA velocity (15) + the R→Python bridge |
+
+::: incremental
+-   **One language per environment** — they meet at exactly one documented point
+-   Cell Ranger (12–13) is a licensed standalone binary: not conda, not really a module either (Talapas's is from 2019) — manual install
+:::
+
+## Building (what the solver does)
+
+```bash
+module load miniconda3/20260319
+conda config --set channel_priority strict        # one-time
+conda env create --solver=libmamba -f environment_r.yml
+conda activate scrnaseq-r-20261207
+```
+
+::: incremental
+-   The **solver** finds one mutually compatible version for every package + every dependency — several hundred of them
+-   15–30 minutes for the R stack → run it in `tmux` so a dropped SSH doesn't kill it
+-   `r-base=4.5` is **pinned**: bioconda builds Bioconductor against one R version; unpinned solves can strand half the stack
+:::
+
+## GitHub-only packages
+
+::: incremental
+-   Not everything is on conda: **SeuratData, Azimuth, CellChat, CorLevelPlot, sceasy**
+-   Installed *into the active env*: `Rscript -e 'remotes::install_github("jinworks/CellChat")'`
+-   The recipes pre-install their compiled dependencies + compilers → the GitHub step stays thin
+-   Hybrid pattern (conda 95% + GitHub 5%) is standard for R bioinformatics
+:::
+
+## Batch jobs start from nothing
+
+```bash
+#SBATCH ...
+
+module purge
+module load miniconda3/20260319
+conda activate scrnaseq-r-20261207
+export R_LIBS_USER=""        # keep a stale ~/R library from shadowing the env
+```
+
+::: incremental
+-   A batch job = **fresh shell on a different machine** — nothing survives from your login session
+-   Every `run_*.sbatch` in this workshop opens with exactly this block
+-   Same discipline interactively: allocate first, activate **on the compute node**
+:::
+
+## Two languages, one bridge
+
+::: incremental
+-   Module 15: Seurat object → AnnData (`sceasy`) → scVelo
+-   `sceasy` embeds Python in R via **reticulate** — and it must be *our* Python
+-   One line, before R starts: `export RETICULATE_PYTHON=~/.conda/envs/scrnaseq-py-20261207/bin/python`
+-   That variable is the **only** crossing point between the two environments
+:::
+
+## Where environments live
+
+| Tier | Quota | Environments? |
+|---|---|---|
+| `/home/<duckid>` | 250 GB / user | Default — fine for a few |
+| `/projects/<pirg>` | 2 TB / group | Shared builds (`--prefix`) |
+| `/scratch/<pirg>` | 20 TB / group | **Never** — 90-day purge eats them |
+
+::: incremental
+-   Workshop pattern: **one shared build** in PIRG space → 20 people skip 20 builds
+-   Builder owns it; everyone else read-only; changes go through the recipe
+:::
+
+## From workshop to publication
+
+::: incremental
+-   `conda env export --from-history` → the **recipe** (portable; in the repo)
+-   `conda env export` → the **snapshot** (exact receipt of what ran)
+-   `conda list --explicit` → the **lockfile** (byte-for-byte rebuild, same platform)
+-   Recipe + lockfile + `sessionInfo()` answers both referee questions: *what did you run* and *how do I run it*
+:::
+
+## Take-homes
+
+::: incremental
+-   Modules are RACS's layer; environments are yours; R never splits across them
+-   The recipe is the artifact — date names, record every install, never mutate shared envs
+-   Every job script rebuilds its world: `purge → load → activate → R_LIBS_USER=""`
+-   Two environments, one bridge (`RETICULATE_PYTHON`)
+-   **Next:** [Tutorial 11](../Exercise_Folder/Tutorial_11_Environments.html) builds both — then Cell Ranger (Module 12) shows the *other* side of the decision rule
+:::

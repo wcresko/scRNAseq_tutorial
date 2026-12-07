@@ -1,0 +1,276 @@
+---
+title: "Chapter 11 — Conda Environments on Talapas: Reproducible Software for R and Python"
+author: "Single Cell RNA-seq Workshop"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: false
+    code-overflow: wrap
+    highlight-style: github
+    embed-resources: true
+execute:
+  eval: false
+  echo: true
+  warning: false
+  message: false
+editor: visual
+---
+
+::: callout-note
+**Where this chapter sits.** Companion to **[Lecture 11](../Lecture_Folder/Lecture_11_Environments.html)** and **[Tutorial 11](../Exercise_Folder/Tutorial_11_Environments.html)**. This is the first **bonus module**, and it is infrastructure rather than analysis: every Talapas module before it (09–10) and after it (12–18) runs inside the software environments this chapter explains. The tutorial is the hands-on build; this chapter is the *why* — what an environment actually is, why the recipe file is the thing worth keeping, and how the same machinery carries an analysis from a workshop exercise to the methods section of a paper.
+:::
+
+## 11.1 The problem environments solve
+
+A single-cell analysis is never "R". It is R **plus** Seurat, DESeq2, miloR,
+clusterProfiler, and sixty packages behind them — each at a version that has
+to coexist with all the others. Three facts make this hard on a shared
+cluster:
+
+1. **You cannot install software system-wide.** Talapas belongs to everyone;
+   RACS controls what is installed centrally.
+2. **The stack must be identical in three places** — your interactive
+   terminal, a compute node reached through `srun`, and the non-interactive
+   shell inside a SLURM batch job. Anything that works in one and not the
+   others produces the worst kind of bug: the one you cannot reproduce.
+3. **The stack must survive time.** The analysis you run this week should
+   still run — identically — when a reviewer asks about it next year.
+
+Talapas offers two layers of software management, and understanding the
+division of labor between them is most of this chapter:
+
+- **Lmod modules** (`module load ...`) — software RACS installs and
+  maintains. You can load and unload modules; you cannot change them. They
+  are loaded *per shell*: every new terminal and every batch job starts with
+  none.
+- **Conda environments** — self-contained directories that *you* build and
+  own, each holding its own interpreter and an exact set of packages.
+  Activating one points the shell's `PATH` into the directory, so `R` and
+  `python` resolve to the environment's copies.
+
+The rule that assigns a tool to a layer is a single question. **Does R
+`library()` it?** Then it must live in the environment — R and everything R
+loads come from exactly one place, never split between a module and an
+environment. **Is it a standalone program R merely shells out to** (Cell
+Ranger, samtools)? Then a module — or a manual install, when the module is
+outdated — is the leaner choice, and keeps the environment smaller.
+
+::: callout-note
+Conda itself is provided as a module on Talapas (`module load
+miniconda3/20260319`) — you never run a Miniconda or Miniforge installer in
+your home directory. Loading the module simply makes the `conda` command
+exist in the current shell; nothing is installed by it.
+:::
+
+## 11.2 The recipe is the artifact
+
+An environment is bulky (the workshop's R environment is ~8–10 GB) and
+disposable. The thing worth keeping is the **recipe** — a small
+`environment.yml` text file listing channels and packages — because anyone
+can rebuild the identical environment from it, on any Linux cluster, years
+later. The workshop keeps two recipes under version control in
+`Exercise_Folder/scripts/`:
+
+| Recipe | Environment | Covers |
+|---|---|---|
+| `environment_r.yml` | `scrnaseq-r-20261207` | Core pipeline (Modules 09–10) and the bonus R modules (14–18) |
+| `environment_python.yml` | `scrnaseq-py-20261207` | RNA velocity (Module 15) and the R→Python bridge |
+
+Three design decisions inside those recipes repay explanation:
+
+**One environment per language.** R's stack and Python's stack each involve
+hundreds of packages; combining them in one environment makes every solve
+slower and more fragile, and couples upgrades that have no reason to be
+coupled. The two environments meet at exactly one, documented point
+(§11.5).
+
+**`r-base` is pinned.** Conda's R packages come from two channels:
+**conda-forge** carries CRAN (packages prefixed `r-`), and **bioconda**
+carries Bioconductor (prefixed `bioconductor-`). Bioconda builds each
+Bioconductor release against one specific R minor version — R 4.5 at this
+writing — while conda-forge's newest `r-base` runs ahead of what any
+Bioconductor package supports. Left unpinned, the solver can pick an R that
+strands half the stack. The pin (`r-base=4.5`) forces one coherent set, and
+gets updated deliberately when Bioconductor moves — not by accident.
+
+**Dated names.** `scrnaseq-r-20261207` rather than `scrnaseq-r`, because
+environments get revised. When the recipe changes, the date bumps and a
+*fresh* environment is built beside the old one; running jobs keep their
+old environment, and `conda env list` shows at a glance which vintage is
+which. Mutating an environment in place is how recipes quietly stop
+describing reality.
+
+::: callout-important
+**The one failure mode to internalize:** an undocumented `conda install`
+into a live environment. The environment now works; the recipe no longer
+describes it; the next rebuild — yours in six months, a collaborator's
+tomorrow — differs mysteriously. If you install mid-analysis, record the
+package in the yml in the same minute.
+:::
+
+## 11.3 What actually happens at build time
+
+```{bash}
+module load miniconda3/20260319
+conda config --set channel_priority strict     # one-time; bioconda requires it
+conda env create --solver=libmamba -f environment_r.yml
+```
+
+`conda env create` downloads the channels' package indexes and runs a
+**solver**: it computes one mutually compatible version for every requested
+package *and* every transitive dependency — several hundred packages for
+this stack — then downloads and unpacks them into
+`~/.conda/envs/scrnaseq-r-20261207`. Expect 15–30 minutes for the R
+environment; minutes for the Python one. `--solver=libmamba` selects the
+fast modern solver and matches the RACS documentation.
+
+"Strict channel priority" settles a subtle question: when a package exists
+in both conda-forge and bioconda, which wins? Strict priority says "the
+higher-priority channel, always" rather than "whichever version number is
+larger" — and bioconda's packages are *built against* conda-forge's, so
+mixing by version number produces broken hybrids. One `conda config` line,
+written once to `~/.condarc`, prevents the whole class of failure.
+
+A handful of workshop packages exist on no conda channel — SeuratData,
+Azimuth, CellChat, CorLevelPlot, sceasy — and are installed from GitHub
+*into the activated environment* with `remotes::install_github()`. The
+recipes deliberately pre-install those packages' compiled dependencies
+(and C/C++/Fortran compilers), so the GitHub step compiles only the thin
+top layer. This hybrid — conda for the 95% it covers, `install_github` for
+the rest, everything landing inside one environment — is the standard
+pattern for R bioinformatics stacks.
+
+## 11.4 Activation, and why jobs need it spelled out
+
+Activation rewires the current shell's `PATH` and nothing else. It is
+temporary, per-shell, and both layers reset in every new shell — which is
+why the two-step incantation never changes:
+
+```{bash}
+module load miniconda3/20260319
+conda activate scrnaseq-r-20261207
+```
+
+A SLURM batch job is a *fresh shell on a different machine*: nothing loaded
+or activated at submission time survives into it. Every batch script
+therefore rebuilds its world explicitly, immediately after the `#SBATCH`
+directives — which is exactly what the workshop's `run_*.sbatch` scripts do:
+
+```{bash}
+module purge                          # the job's modules are what the script says
+module load miniconda3/20260319
+conda activate scrnaseq-r-20261207
+export R_LIBS_USER=""                 # see below
+```
+
+The last line guards against a quiet saboteur: R also searches a *personal*
+library at `~/R/...`, and a stale package installed there years ago can
+shadow the environment's copy, producing version errors that make no sense.
+Emptying `R_LIBS_USER` confines R to the environment. (It can also be baked
+into the environment itself — `conda env config vars set R_LIBS_USER="" -n
+scrnaseq-r-20261207` — after which every activation sets it automatically.)
+
+Interactive work on a compute node follows the same logic: request the
+allocation first (`srun ... --pty bash` or `salloc`), then load and activate
+*inside* the shell that lands on the node, so interactive sessions and batch
+jobs are configured identically.
+
+## 11.5 Two languages, one bridge
+
+Module 15 converts a Seurat object to Python's AnnData format
+(`sceasy::convertFormat()`) so scVelo can compute RNA velocity. `sceasy`
+works through **reticulate**, which embeds a Python interpreter inside the
+R session — and that embedded Python must be the one from the *Python*
+environment, because that is where `anndata` lives. One environment
+variable, set before R starts, is the entire bridge:
+
+```{bash}
+export RETICULATE_PYTHON=~/.conda/envs/scrnaseq-py-20261207/bin/python
+```
+
+This is the only sanctioned crossing point between the two environments.
+Everything else about them stays independent: R packages are never
+installed into the Python environment, Python packages never into the R
+one, and each can be rebuilt without touching the other.
+
+## 11.6 Where environments live
+
+Talapas has three storage tiers, with different quotas and different
+consequences for environments:
+
+| Location | Quota | Environments? |
+|---|---|---|
+| `/home/<duckid>` | 250 GB per user | The default (`~/.conda/envs/`). Fine for a few; the package cache in `~/.conda/pkgs` also lives here and is reclaimable with `conda clean --all`. |
+| `/projects/<pirg>` | 2 TB per PIRG, shared | Build here with `--prefix` for environments the group shares, or when home is tight. |
+| `/scratch/<pirg>` | 20 TB per PIRG | **Never** — a strict 90-day purge deletes files not recently accessed, and a partially purged environment fails in baffling ways weeks later. |
+
+A `--prefix` environment is byte-for-byte identical to a named one; only
+its address differs:
+
+```{bash}
+conda env create --prefix /projects/<pirg>/shared/envs/scrnaseq-r-20261207 \
+                 -f environment_r.yml
+conda activate /projects/<pirg>/shared/envs/scrnaseq-r-20261207
+```
+
+For a workshop, the shared-environment pattern changes the economics
+entirely: one instructor builds once, and twenty participants skip twenty
+half-hour builds and two hundred gigabytes of identical bytes — their setup
+collapses to `module load` plus `conda activate <path>`. The ground rules
+that keep a shared environment healthy: the builder owns it and everyone
+else uses it read-only; changes go through the recipe and a fresh dated
+build; and one named person is responsible for it. (Data caches remain
+per-user — each participant still runs the short pre-cache commands in
+Tutorial 11.)
+
+## 11.7 From workshop to publication
+
+The same machinery answers the reproducibility question a paper raises.
+Three exports serve three purposes:
+
+```{bash}
+conda env export --from-history > environment.yml    # the portable recipe
+conda env export > environment-full.yml              # the exact snapshot
+conda list --explicit > environment-lock.txt         # the lockfile
+```
+
+- The **recipe** (`--from-history`) lists only what you asked for; it solves
+  anywhere and belongs in the project repository.
+- The **full export** pins all several hundred resolved packages — the
+  honest receipt of what an analysis actually ran on, though brittle to
+  rebuild on a different platform.
+- The **lockfile** records exact package URLs; `conda create --file` rebuilds
+  from it byte-for-byte with no solver involved, on the same platform.
+
+For a methods section: commit the recipe, archive the full export or
+lockfile alongside the analysis outputs, and quote `sessionInfo()`. Together
+they answer both referee questions — *what did you run?* and *how do I run
+it?* When collaborators sit on entirely different systems, the step beyond
+conda is an **Apptainer** container, which packages the operating-system
+layer too; for work that stays on Talapas, recipe plus lockfile is enough.
+
+## 11.8 Chapter summary
+
+- Modules are RACS's layer (load, never modify); environments are yours
+  (build from recipes, activate per shell). R and everything R loads come
+  from the environment — never split an R stack across the two layers.
+- The recipe file is the durable artifact; environments are disposable
+  rebuilds of it. Date the names; record every addition; never mutate a
+  shared environment in place.
+- `r-base` is pinned because bioconda builds Bioconductor against one R
+  version; strict channel priority is required because bioconda builds
+  against conda-forge.
+- Batch jobs start from nothing: `module purge` → `module load miniconda3`
+  → `conda activate` → (for R) `export R_LIBS_USER=""` at the top of every
+  script.
+- Two environments, one bridge: `RETICULATE_PYTHON` points R's reticulate
+  at the Python environment for the Seurat→AnnData hand-off.
+- Home for personal environments, PIRG project space for shared ones,
+  scratch never. One shared build can serve a whole workshop.
+
+**Hands-on:** [Tutorial 11](../Exercise_Folder/Tutorial_11_Environments.html)
+builds both environments step by step. **Next module:**
+[Chapter 12](Chapter_12_CellRanger.html) goes upstream to raw reads with
+Cell Ranger — a standalone binary, and a worked example of the
+"module-or-manual-install, not conda" side of the decision rule.

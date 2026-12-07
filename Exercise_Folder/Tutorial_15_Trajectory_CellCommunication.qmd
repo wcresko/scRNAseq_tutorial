@@ -1,5 +1,5 @@
 ---
-title: "Tutorial 14 — Trajectory & Cell–Cell Communication"
+title: "Tutorial 15 — Trajectory & Cell–Cell Communication"
 subtitle: "Pseudotime (Slingshot/Monocle3), RNA velocity (scVelo), and ligand–receptor inference (CellChat)"
 author: "Single Cell RNA-seq Workshop"
 format:
@@ -29,10 +29,10 @@ Every code chunk here is tagged with `#| eval: false`, so the published page sho
 
 ## About this tutorial
 
-A bonus hands-on companion to **[Lecture 14 — Trajectory Inference & Cell–Cell Communication](../Lecture_Folder/Lecture_14_Trajectory_CellCommunication.html)**. These are *optional* downstream analyses; they build on the annotated, integrated object from the core workflow. We:
+A bonus hands-on companion to **[Lecture 15 — Trajectory Inference & Cell–Cell Communication](../Lecture_Folder/Lecture_15_Trajectory_CellCommunication.html)**. These are *optional* downstream analyses; they build on the annotated, integrated object from the core workflow. We:
 
 ::: callout-note
-**Companion book chapter:** [Chapter 14 — Trajectory & Cell–Cell Communication](../Resources_Folder/Chapter_14_Trajectory_CellCommunication.html) — the long-form prose treatment of this tutorial's material.
+**Companion book chapter:** [Chapter 15 — Trajectory & Cell–Cell Communication](../Resources_Folder/Chapter_15_Trajectory_CellCommunication.html) — the long-form prose treatment of this tutorial's material.
 :::
 
 -   Order cells along a **pseudotime** with `slingshot` (and the `monocle3` alternative)
@@ -47,7 +47,7 @@ A bonus hands-on companion to **[Lecture 14 — Trajectory Inference & Cell–Ce
 ::: {.callout-tip title="How to use this page"}
 The rendered HTML shows the code but does **not** execute it. To run it:
 
-1.  Download the `.qmd` source: <a href="Tutorial_14_Trajectory_CellCommunication.qmd.txt" download="Tutorial_14_Trajectory_CellCommunication.qmd">Tutorial_14_Trajectory_CellCommunication.qmd</a>. If your browser saves it as `….qmd.txt`, **drop the trailing `.txt`** before opening in RStudio.
+1.  Download the `.qmd` source: <a href="Tutorial_15_Trajectory_CellCommunication.qmd.txt" download="Tutorial_15_Trajectory_CellCommunication.qmd">Tutorial_15_Trajectory_CellCommunication.qmd</a>. If your browser saves it as `….qmd.txt`, **drop the trailing `.txt`** before opening in RStudio.
 2.  Make sure you've completed **[Tutorial 04 — Reference Annotation](Tutorial_04_Reference_Annotation.html)** (or any tutorial that writes an annotated object) first.
 3.  Install the extra packages below; work through the chunks, flipping `eval: true` as you go.
 :::
@@ -55,7 +55,7 @@ The rendered HTML shows the code but does **not** execute it. To run it:
 ## Setup
 
 ```{r}
-#| label: M14-packages_installed_tutorial_00
+#| label: M15-packages_installed_tutorial_00
 #| eval: false
 # Packages are installed in Tutorial 00 (Setup → bonus modules) — load them here.
 library(Seurat); library(slingshot); library(SingleCellExperiment)
@@ -70,7 +70,7 @@ DefaultAssay(seu) <- "RNA"
 `slingshot` fits smooth principal curves through your clusters in a reduced space. You give it a **start cluster** (the root) — here we *pretend* one cell type is the progenitor purely to demonstrate the mechanics.
 
 ```{r}
-#| label: M14-pseudotime_values_one_column
+#| label: M15-pseudotime_values_one_column
 #| eval: false
 sce <- as.SingleCellExperiment(seu)
 sce <- slingshot(sce,
@@ -103,7 +103,7 @@ You'd want an independent reason the start cells are the least-differentiated: k
 ### Monocle3 alternative
 
 ```{r}
-#| label: M14-library_monocle3
+#| label: M15-library_monocle3
 #| eval: false
 library(monocle3)
 cds <- as.cell_data_set(seu)                 # SeuratWrappers
@@ -122,11 +122,11 @@ plot_cells(cds, color_cells_by = "pseudotime")
 Velocity needs a **spliced/unspliced** count matrix, which the standard Cell Ranger *filtered* matrix does **not** contain. Generate it first with `velocyto run` or `kb count --workflow lamanno`, then:
 
 ::: callout-note
-This Python step is also packaged as a downloadable script — **`14_rna_velocity_scvelo.py`** (Materials → Module 14 → *Script · py*). On Talapas, submit it with the Python SLURM wrapper: `sbatch run_python.sbatch 14_rna_velocity_scvelo.py`.
+This Python step is also packaged as a downloadable script — **`15_rna_velocity_scvelo.py`** (Materials → Module 15 → *Script · py*). On Talapas, submit it with the Python SLURM wrapper: `sbatch run_python.sbatch 15_rna_velocity_scvelo.py`.
 :::
 
 ```{python}
-#| label: M14-import_scvelo_as_scv
+#| label: M15-import_scvelo_as_scv
 #| eval: false
 import scvelo as scv, scanpy as sc
 adata = scv.read("ifnb_velocyto.loom")        # spliced + unspliced layers
@@ -148,7 +148,7 @@ If you only have the filtered matrix, you **cannot** run velocity — there is n
 ### CytoTRACE cross-check
 
 ```{r}
-#| label: M14-library_cytotrace
+#| label: M15-library_cytotrace
 #| eval: false
 library(CytoTRACE)
 cyto <- CytoTRACE(as.matrix(GetAssayData(seu, slot = "counts")))
@@ -163,7 +163,7 @@ FeaturePlot(seu, "cytotrace")   # higher = less differentiated (more genes detec
 ## Part C — Cell–cell communication with CellChat
 
 ```{r}
-#| label: M14-network_who_signals_whom
+#| label: M15-network_who_signals_whom
 #| eval: false
 library(CellChat)
 cc  <- createCellChat(object = seu, group.by = "seurat_annotations")
@@ -197,6 +197,6 @@ CellChat reports a strong predicted interaction between two clusters. List three
 
 ## See also
 
--   [Lecture 14 — Trajectory Inference & Cell–Cell Communication](../Lecture_Folder/Lecture_14_Trajectory_CellCommunication.html)
+-   [Lecture 15 — Trajectory Inference & Cell–Cell Communication](../Lecture_Folder/Lecture_15_Trajectory_CellCommunication.html)
 -   Saelens *et al.* 2019 — trajectory-method benchmark; Bergen *et al.* 2020 — [scVelo](https://scvelo.org/)
 -   Jin *et al.* 2021 — [CellChat](http://www.cellchat.org/); Armingol *et al.* 2021 — cell–cell communication review

@@ -1,10 +1,10 @@
 #!/usr/bin/env Rscript
-# Talapas analysis pipeline 15 — parallels laptop Tutorial 15 (scATAC-seq with Signac).
+# Talapas analysis pipeline 15 — parallels laptop Tutorial 16 (scATAC-seq with Signac).
 # Standalone bonus track. Dataset: PBMC 10k scATAC-seq v1 (hg19) in ../data/.
-# Learning notebook: Exercise_Folder/Tutorial_15_scATACseq_Signac.qmd
-# Run:  sbatch --job-name=atac --mem=64G run_rscript.sbatch 15_scatac_signac.R
-# Out:  ../data/pbmc_atac_clustered.rds, ../output/Mod15/
-# Figures/tables (match the Mod15 notebook filenames): ../output/Mod15/Mod15_C*_*
+# Learning notebook: Exercise_Folder/Tutorial_16_scATACseq_Signac.qmd
+# Run:  sbatch --job-name=atac --mem=64G run_rscript.sbatch 16_scatac_signac.R
+# Out:  ../data/pbmc_atac_clustered.rds, ../output/Mod16/
+# Figures/tables (match the Mod16 notebook filenames): ../output/Mod16/Mod15_C*_*
 
 suppressPackageStartupMessages({
   library(Signac); library(Seurat); library(EnsDb.Hsapiens.v75)
@@ -12,13 +12,13 @@ suppressPackageStartupMessages({
 })
 set.seed(2026)
 DATA_DIR <- Sys.getenv("DATA_DIR", "../data")
-OUT_DIR  <- Sys.getenv("OUT_DIR",  "../output/Mod15") # figures/tables, named to match Tutorial_15.qmd
+OUT_DIR  <- Sys.getenv("OUT_DIR",  "../output/Mod16") # figures/tables, named to match Tutorial_15.qmd
 dir.create(DATA_DIR, showWarnings = FALSE, recursive = TRUE)  # input datasets land here
 dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 message("[dirs] data -> ", normalizePath(DATA_DIR), "  |  figures/tables -> ", normalizePath(OUT_DIR))
 
 # --- Figure saving --------------------------------------------------------
-# save_fig(): write each figure as .png + .svg (vector). See Tutorial_15_scATACseq_Signac.qmd.
+# save_fig(): write each figure as .png + .svg (vector). See Tutorial_16_scATACseq_Signac.qmd.
 save_fig <- function(filename, plot, width, height, dpi = 300, ...) {
   ggplot2::ggsave(filename, plot, width = width, height = height, dpi = dpi, ...)
   svg_path <- paste0(tools::file_path_sans_ext(filename), ".svg")
@@ -72,7 +72,7 @@ p_qc_density <- (a1 | a2) +
   plot_annotation(
     title    = "scATAC-seq QC density scatters — PBMC 10k v1",
     subtitle = "Good cells: sufficient depth, high TSS enrichment, low nucleosome signal",
-    caption  = "Module 15 · scATAC-seq with Signac")
+    caption  = "Module 16 · scATAC-seq with Signac")
 save_fig(file.path(OUT_DIR, "Mod15_C6_qc_density_scatter.png"), p_qc_density,
        width = 10, height = 5, dpi = 300)
 
@@ -85,7 +85,7 @@ p_qc_vln <- p_qc_vln +
   plot_annotation(
     title    = "Per-cell ATAC QC metric distributions — PBMC 10k v1",
     subtitle = "Depth, complexity, TSS enrichment, nucleosome signal, blacklist ratio and peak-read fraction",
-    caption  = "Module 15 · scATAC-seq with Signac")
+    caption  = "Module 16 · scATAC-seq with Signac")
 save_fig(file.path(OUT_DIR, "Mod15_C6_qc_violins.png"), p_qc_vln,
        width = 14, height = 4, dpi = 300)
 
@@ -125,4 +125,4 @@ save_fig(file.path(OUT_DIR, "Mod15_C9_umap_clusters.png"), p_umap,
 
 saveRDS(pbmc, file.path(DATA_DIR, "pbmc_atac_clustered.rds"))
 cat("Wrote", file.path(DATA_DIR, "pbmc_atac_clustered.rds"), "with", ncol(pbmc), "cells\n")
-cat("Wrote Mod15 figures/tables to", OUT_DIR, "\n")
+cat("Wrote Mod16 figures/tables to", OUT_DIR, "\n")

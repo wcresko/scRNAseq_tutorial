@@ -1,5 +1,5 @@
 ---
-title: "Chapter 13 — WGCNA: Weighted Gene Co-expression Network Analysis"
+title: "Chapter 14 — WGCNA: Weighted Gene Co-expression Network Analysis"
 author: "Single Cell RNA-seq Workshop"
 format:
   html:
@@ -18,10 +18,10 @@ editor: visual
 ---
 
 ::: callout-note
-**Where this chapter sits.** Companion to **[Lecture 13](../Lecture_Folder/Lecture_13_WGCNA.html)** and **[Tutorial 13](../Exercise_Folder/Tutorial_13_WGCNA.html)**. **Prerequisites:** [Chapter 6](Chapter_06_DESeq2_DE.html) (count modeling, normalization).
+**Where this chapter sits.** Companion to **[Lecture 14](../Lecture_Folder/Lecture_14_WGCNA.html)** and **[Tutorial 14](../Exercise_Folder/Tutorial_14_WGCNA.html)**. **Prerequisites:** [Chapter 6](Chapter_06_DESeq2_DE.html) (count modeling, normalization).
 :::
 
-## 13.1 The big idea
+## 14.1 The big idea
 
 Differential expression and functional analysis (Chapters 6–7) ask "which genes change between conditions?". WGCNA — **Weighted Gene Co-expression Network Analysis** — asks a different question: "which genes change *together* across samples?".
 
@@ -39,7 +39,7 @@ A co-expression module is a group of genes whose expression levels rise and fall
 A module eigengene (ME) is the first principal component of the expression matrix formed by the module's member genes across all samples. It is a single number per sample per module — the dominant axis of co-variation — that captures the average "activity" of the module in each sample. Because it is a PC score, the ME can be positive or negative; the sign is arbitrary, but the relative values across samples are meaningful. Once computed, an ME can be correlated with any sample-level trait (disease severity, age, treatment, etc.), converting hundreds of gene-level measurements into one tractable correlation test. Modules with similar MEs are candidates for merging (controlled by `mergeCutHeight`); modules with divergent MEs represent distinct biological programs.
 :::
 
-The tutorial works through a **bulk** RNA-seq dataset (GSE152418, COVID-19 PBMC bulk RNA-seq from Arunachalam et al. 2020 — GEO accession GSE152418, comprising ~34 samples across healthy controls, convalescent patients, and ICU-severity COVID-19 patients) as the foundational worked example, because classic WGCNA was designed for bulk data and the interpretive logic is most transparent there. This dataset is an ideal teaching case: the severity gradient provides a clear trait axis, the sample size (~31 post-outlier-exclusion) is near the practical minimum for reliable module–trait correlation tests, and the biology (inflammatory vs. interferon modules tracking COVID severity) is well-characterized in the primary paper. For single-cell adaptations see §13.6.
+The tutorial works through a **bulk** RNA-seq dataset (GSE152418, COVID-19 PBMC bulk RNA-seq from Arunachalam et al. 2020 — GEO accession GSE152418, comprising ~34 samples across healthy controls, convalescent patients, and ICU-severity COVID-19 patients) as the foundational worked example, because classic WGCNA was designed for bulk data and the interpretive logic is most transparent there. This dataset is an ideal teaching case: the severity gradient provides a clear trait axis, the sample size (~31 post-outlier-exclusion) is near the practical minimum for reliable module–trait correlation tests, and the biology (inflammatory vs. interferon modules tracking COVID severity) is well-characterized in the primary paper. For single-cell adaptations see §14.6.
 
 ## 13.1b Pre-processing steps before network construction
 
@@ -81,21 +81,21 @@ The three pre-processing steps and the four network-construction/downstream step
 
 : The eight-step WGCNA workflow: pre-processing through hub-gene identification. Each step lists the primary R call, the key user choice, and the most common pitfall. {#tbl-ch13-workflow}
 
-Reading @tbl-ch13-workflow: work down the rows in order — each step's output feeds the next. The most consequential user choices are in the "Key choice" column: the intercept-only design formula (row 2) prevents double-dipping; the gene-count filter (row 3) directly controls memory for the TOM step; and the soft-threshold power (row 4) determines the network's sparsity. If you change any one of these, re-run all subsequent steps. The "Common pitfall" column maps to the error table in §13.9.
+Reading @tbl-ch13-workflow: work down the rows in order — each step's output feeds the next. The most consequential user choices are in the "Key choice" column: the intercept-only design formula (row 2) prevents double-dipping; the gene-count filter (row 3) directly controls memory for the TOM step; and the soft-threshold power (row 4) determines the network's sparsity. If you change any one of these, re-run all subsequent steps. The "Common pitfall" column maps to the error table in §14.9.
 
 **Why the intercept-only design prevents double-dipping.** If you encode the severity trait in the DESeq2 `design` formula before running VST normalization, the normalization step will learn and partially remove variation associated with severity. The resulting normalized counts will then show *reduced* correlation with severity in the module–trait step — not because the biology is weak, but because you subtracted it. Using `design = ~ 1` ensures the VST is agnostic to all traits and the module–trait correlations are genuine discoveries rather than artifacts of the normalization model.
 
 **The relationship between gene filtering and memory.** The TOM matrix is genes × genes: for 20,000 genes it is a 400 million entry matrix, which at 8 bytes per double is ~3.2 GB. By filtering to genes with ≥ 15 counts in ≥ 75% of samples you typically reduce to 7,000–12,000 genes, shrinking the TOM to 49–144 million entries (0.4–1.2 GB), which fits comfortably in 8–16 GB RAM. If memory is still a bottleneck, `blockwiseModules`'s `maxBlockSize` argument splits the gene set into sub-blocks and computes the TOM block-by-block, accepting a small loss in cross-block module detection accuracy.
 
-## 13.2 The network construction
+## 14.2 The network construction
 
 Three steps build the gene co-expression network:
 
-### 13.2.1 Pairwise correlations
+### 14.2.1 Pairwise correlations
 
 Compute the Pearson correlation of every pair of genes across samples. The result is a **gene × gene similarity matrix**.
 
-### 13.2.2 Power transform — the "weighted" in WGCNA
+### 14.2.2 Power transform — the "weighted" in WGCNA
 
 Raise the absolute correlation to a power $\beta$:
 
@@ -117,7 +117,7 @@ The right $\beta$ is data-dependent. WGCNA's `pickSoftThreshold` scans a range o
 Loading `library(WGCNA)` replaces base R's `cor()` function with WGCNA's own multi-threaded version in the global namespace. **Default after loading: WGCNA's `cor()` is active.** This causes silent failures in downstream code that expects `base::cor()` — for example, Seurat's `FindTransferAnchors()` will use WGCNA's version and may return unexpected results. The tutorial pattern is to save and restore: `temp_cor <- cor; cor <- WGCNA::cor; <WGCNA calls>; cor <- temp_cor`. Always restore `base::cor` before any non-WGCNA code.
 :::
 
-### 13.2.3 Topological overlap
+### 14.2.3 Topological overlap
 
 Convert the adjacency to **topological overlap matrix (TOM)**:
 
@@ -127,7 +127,7 @@ Two genes are TOM-similar if they have many shared connections, not just a high 
 
 The dissimilarity is $1 - \mathrm{TOM}$, which is what's clustered in the next step.
 
-## 13.3 Module detection — hierarchical clustering with dynamic cutting
+## 14.3 Module detection — hierarchical clustering with dynamic cutting
 
 Run hierarchical clustering on the TOM dissimilarity matrix. The result is a dendrogram. To call modules, **cut the dendrogram dynamically** — `cutreeDynamic` finds branches whose internal connectivity is high relative to their connection to the rest of the tree. The key advantage over a fixed-height cut is that it handles branches of different sizes and connectivity levels naturally: a tight, highly-connected small module and a loose large module will both be detected even though they would require very different fixed-height thresholds.
 
@@ -151,7 +151,7 @@ The output is a colored **module assignment** per gene: each module gets a color
 - A single giant turquoise module with no further structure usually means the soft-threshold power is too low — the network is not sparse enough to resolve sub-modules.
 - Grey genes at the base of the tree were not assigned to any module (`minModuleSize` too small to form a module or below the connectivity threshold). If many genes are grey, consider lowering `minModuleSize`.
 
-## 13.4 Module eigengenes — the per-module summary
+## 14.4 Module eigengenes — the per-module summary
 
 Each module's expression profile across samples is summarized by its **module eigengene (ME)** — the first principal component of the module's expression. The ME is one number per sample per module, capturing the dominant co-variation.
 
@@ -170,7 +170,7 @@ trait_pval  <- corPvalueStudent(trait_cor, nSamples)
 
 Plot as a heatmap with significance asterisks. This is the canonical WGCNA figure.
 
-## 13.5 Picking a soft-threshold power $\beta$
+## 14.5 Picking a soft-threshold power $\beta$
 
 Practical workflow:
 
@@ -181,7 +181,7 @@ Practical workflow:
 
 Typical bulk RNA-seq: $\beta = 6$–$12$. Bigger studies (more samples) can use higher $\beta$ without losing connectivity.
 
-## 13.6 WGCNA on single-cell data — why classic WGCNA struggles
+## 14.6 WGCNA on single-cell data — why classic WGCNA struggles
 
 WGCNA was designed for **bulk** RNA-seq, where you have, say, 50 samples each with one expression vector. Modules emerge from inter-sample correlation.
 
@@ -208,9 +208,9 @@ Two practical strategies:
 
 : Comparison of co-expression network approaches for bulk and single-cell RNA-seq data. Classic WGCNA is the foundational method; hdWGCNA is the modern single-cell adaptation. {#tbl-ch13-methods}
 
-[Lecture 13](../Lecture_Folder/Lecture_13_WGCNA.html) and the associated [tutorial](../Exercise_Folder/Tutorial_13_WGCNA.html) use the **bulk** workflow on the GSE152418 COVID-19 PBMC bulk RNA-seq dataset, since classic WGCNA on bulk is the foundational technique. For sc-specific WGCNA, see hdWGCNA.
+[Lecture 14](../Lecture_Folder/Lecture_14_WGCNA.html) and the associated [tutorial](../Exercise_Folder/Tutorial_14_WGCNA.html) use the **bulk** workflow on the GSE152418 COVID-19 PBMC bulk RNA-seq dataset, since classic WGCNA on bulk is the foundational technique. For sc-specific WGCNA, see hdWGCNA.
 
-## 13.7 Reading module-trait correlation heatmaps
+## 14.7 Reading module-trait correlation heatmaps
 
 A typical figure: rows = modules (turquoise, blue, brown, ...), columns = traits (severity score, age, sex, time point, ...), each cell colored by Pearson correlation, with $-\log_{10}p$ as text annotation. The color scale runs from blue (strong negative correlation) through white (no correlation) to red (strong positive correlation).
 
@@ -224,7 +224,7 @@ Reading rules:
 
 Numerical confidence: a Pearson r ≈ 0.5 with N = 30 has a p-value near 0.005 (FDR-significant); r ≈ 0.7 would have p ≈ 0.00003. With N = 10 the same r = 0.5 gives p ≈ 0.14 — not significant. Always print the sample size alongside the heatmap so readers can judge effect size vs. power.
 
-## 13.8 Hub genes and module export
+## 14.8 Hub genes and module export
 
 Each module has hub genes — those most-connected within the module. Two complementary measures identify them:
 
@@ -252,7 +252,7 @@ Hub genes are biologically interesting candidates: a module's hub is often the T
 
 For downstream functional analysis, export the module gene list and run [Chapter 7's](Chapter_07_FunctionalAnalysis.html) ORA / GSEA pipeline on it. WGCNA modules are gene sets — they enrich for biology like any other gene set.
 
-## 13.9 Common errors
+## 14.9 Common errors
 
 @tbl-ch13-errors collects the errors most frequently encountered in the WGCNA workflow, their causes, and the fix.
 
@@ -266,14 +266,14 @@ For downstream functional analysis, export the module gene list and run [Chapter
 
 : Common WGCNA errors, their underlying causes, and fixes. {#tbl-ch13-errors}
 
-## 13.10 Where this material is also discussed
+## 14.10 Where this material is also discussed
 
-- **Lecture:** [Lecture 13](../Lecture_Folder/Lecture_13_WGCNA.html)
-- **Tutorial:** [Tutorial 13](../Exercise_Folder/Tutorial_13_WGCNA.html)
+- **Lecture:** [Lecture 14](../Lecture_Folder/Lecture_14_WGCNA.html)
+- **Tutorial:** [Tutorial 14](../Exercise_Folder/Tutorial_14_WGCNA.html)
 - **Functional follow-up on module gene lists:** [Chapter 7](Chapter_07_FunctionalAnalysis.html)
 - **Single-cell adaptation:** [hdWGCNA paper](https://doi.org/10.1016/j.crmeth.2023.100498)
 
-## 13.11 Going further
+## 14.11 Going further
 
 The foundational papers are the weighted co-expression framework [@zhang2005general] and the WGCNA R package [@langfelder2008wgcna]; the conceptual review of co-expression / guilt-by-association is van Dam et al. [@vandam2018gene]; and the single-cell adaptation is hdWGCNA [@morabito2023hdwgcna]. The full curated list is on [Key Papers, Reviews & Benchmarks](../Key_Papers.html).
 

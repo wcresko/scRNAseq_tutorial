@@ -1,5 +1,5 @@
 ---
-title: "Chapter 11 — Cell Ranger: From Raw Reads to a Counts Matrix"
+title: "Chapter 12 — Cell Ranger: From Raw Reads to a Counts Matrix"
 author: "Single Cell RNA-seq Workshop"
 format:
   html:
@@ -18,10 +18,10 @@ editor: visual
 ---
 
 ::: callout-note
-**Where this chapter sits.** Companion to **[Lecture 11](../Lecture_Folder/Lecture_11_CellRanger.html)** and **[Tutorial 11](../Exercise_Folder/Tutorial_11_CellRanger_RawData.html)**. This is a **bonus *upstream* module**: it runs *before* the core pipeline, not after it. Most workshop participants start from a finished counts matrix (`filtered_feature_bc_matrix/`) because that is what a sequencing core hands them. This chapter explains where that matrix comes from and what every step did to your data along the way — so that when you eventually run Cell Ranger yourself, you understand the choices rather than copying a command. The hand-off target is **[Chapter 1](Chapter_01_Preprocessing.html)**, the QC/preprocessing step that loads the matrix.
+**Where this chapter sits.** Companion to **[Lecture 12](../Lecture_Folder/Lecture_12_CellRanger.html)** and **[Tutorial 12](../Exercise_Folder/Tutorial_12_CellRanger_RawData.html)**. This is a **bonus *upstream* module**: it runs *before* the core pipeline, not after it. Most workshop participants start from a finished counts matrix (`filtered_feature_bc_matrix/`) because that is what a sequencing core hands them. This chapter explains where that matrix comes from and what every step did to your data along the way — so that when you eventually run Cell Ranger yourself, you understand the choices rather than copying a command. The hand-off target is **[Chapter 1](Chapter_01_Preprocessing.html)**, the QC/preprocessing step that loads the matrix.
 :::
 
-## 11.1 Why understand the raw-data step at all
+## 12.1 Why understand the raw-data step at all
 
 For a long time the boundary of single-cell analysis, for most biologists, was the counts matrix. Someone else ran the sequencer, someone else ran Cell Ranger, and a folder of three small files arrived. You can do excellent science starting there, and the rest of this workshop does exactly that.
 
@@ -29,7 +29,7 @@ But the boundary is movable, and it moves the moment your project becomes non-st
 
 There is also a subtler reason. Every decision Cell Ranger makes — which reference, which chemistry, where it drew the line between cells and empty droplets — is baked into the matrix you analyze downstream. If you treat the matrix as a black-box input, those decisions become invisible assumptions. Reading this chapter turns them back into choices you can interrogate.
 
-## 11.2 The sequencer does not produce reads
+## 12.2 The sequencer does not produce reads
 
 A common mental model is that a sequencer "produces FASTQ files." It does not. An Illumina instrument writes **BCL** files — base-call files — which record, for every cluster on the flow cell, the fluorescence intensity measured at each sequencing cycle. The data are organized by lane and by cycle, not by sample and not by molecule. There is no notion yet of "read 1 of sample A"; there are only per-cycle intensity images, reduced to per-cluster base calls with quality scores.
 
@@ -41,10 +41,10 @@ Two transformations stand between this raw instrument output and anything analyz
 Both are handled by `cellranger mkfastq`, which wraps Illumina's `bcl2fastq` / BCL Convert under the hood. The output is a set of FASTQ files in a strict 10x naming pattern.
 
 ::: {.callout-note .key-concept title="🔑 Key concept — what Cell Ranger count actually does to your reads"}
-`cellranger count` is not a single algorithm — it is a sequential pipeline of five distinct steps that each transform the data in a specific way. **Barcode correction** maps observed barcodes against the known 10x whitelist, fixing single-base sequencing errors so that cells are not split across multiple barcode identities. **Alignment** runs STAR to map each cDNA read to the reference transcriptome, classifying reads as exonic (counted), intronic (counted with `--include-introns` or in newer versions by default), or unmapped (discarded). **UMI deduplication** collapses PCR amplification: multiple reads sharing the same cell barcode, gene, and UMI sequence represent one original molecule and are merged into a single count. **Cell calling** separates barcodes that represent real cells from barcodes that represent empty droplets (§11.6). **Counting** produces the final integer sparse matrix. Each stage has a characteristic failure mode, and the `web_summary.html` metrics map directly onto the health of each stage — low mapping rate diagnoses stage 2; low cells called diagnoses stage 4.
+`cellranger count` is not a single algorithm — it is a sequential pipeline of five distinct steps that each transform the data in a specific way. **Barcode correction** maps observed barcodes against the known 10x whitelist, fixing single-base sequencing errors so that cells are not split across multiple barcode identities. **Alignment** runs STAR to map each cDNA read to the reference transcriptome, classifying reads as exonic (counted), intronic (counted with `--include-introns` or in newer versions by default), or unmapped (discarded). **UMI deduplication** collapses PCR amplification: multiple reads sharing the same cell barcode, gene, and UMI sequence represent one original molecule and are merged into a single count. **Cell calling** separates barcodes that represent real cells from barcodes that represent empty droplets (§12.6). **Counting** produces the final integer sparse matrix. Each stage has a characteristic failure mode, and the `web_summary.html` metrics map directly onto the health of each stage — low mapping rate diagnoses stage 2; low cells called diagnoses stage 4.
 :::
 
-## 11.3 mkfastq versus count
+## 12.3 mkfastq versus count
 
 Cell Ranger's two main subcommands map directly onto the two transformations above plus the biology.
 
@@ -52,7 +52,7 @@ Cell Ranger's two main subcommands map directly onto the two transformations abo
 
 **`cellranger count`** is where the biology happens. It takes FASTQs plus a reference and produces the counts matrix. In practice, your sequencing core usually runs `mkfastq` for you, so the step you actually own is almost always `count`. The rest of this chapter focuses there — but you should be able to recognize the whole chain so you can diagnose a problem when it lives upstream of where you started.
 
-## 11.4 What `count` actually does to your reads
+## 12.4 What `count` actually does to your reads
 
 It is worth walking through the internal stages of `count`, because each one corresponds to a way the data can go right or wrong.
 
@@ -62,15 +62,15 @@ It is worth walking through the internal stages of `count`, because each one cor
 
 **UMI deduplication.** Because libraries are PCR-amplified before sequencing, the same original molecule appears many times. Cell Ranger collapses reads that share a cell barcode, a gene, and a UMI (allowing for one-base UMI errors) into a single counted molecule — the directional-network logic of UMI collapsing was worked out by UMI-tools [@smith2017umitools]. This is what makes the final numbers *molecule counts*, not *read counts* — the whole point of the UMI design [@zheng2017chromium].
 
-**Cell calling.** This is the most consequential step and the one most worth understanding (Section 11.6).
+**Cell calling.** This is the most consequential step and the one most worth understanding (Section 12.6).
 
 **Counting.** Finally, the deduplicated molecules are tallied into a sparse genes-by-barcodes matrix, separately for the "raw" set of all barcodes and the "filtered" set of called cells.
 
-## 11.5 The reference genome
+## 12.5 The reference genome
 
 The reference Cell Ranger uses is not a bare FASTA. It is a pre-built bundle containing the genome sequence (FASTA), a gene annotation (GTF), and a precomputed STAR index. 10x distributes ready-made references — `refdata-gex-GRCh38-...` for human, `refdata-gex-GRCm39-...` for mouse — and for non-model organisms you build your own with `cellranger mkref` from a genome FASTA and a GTF.
 
-Note the `gex` tag in the name: this is the **gene-expression** reference, which is distinct from the ATAC reference of Chapter 12. They are not interchangeable.
+Note the `gex` tag in the name: this is the **gene-expression** reference, which is distinct from the ATAC reference of Chapter 13. They are not interchangeable.
 
 ```bash
 # Human GRCh38 gene-expression reference (~12 GB compressed, ~30 GB extracted)
@@ -82,7 +82,7 @@ tar -xzf refdata-gex-GRCh38-2024-A.tar.gz
 
 Two practical points follow from the size. First, a reference does not belong in your home directory: most clusters give each user a small home quota, and a 30 GB reference will fill it. It belongs in shared project storage (`/projects/<PIRG>/...`), where one canonical copy serves the whole group. Second, check whether your cluster already provides Cell Ranger and references as a module before downloading anything; maintained modules save disk and avoid version drift.
 
-## 11.6 Cell calling: separating cells from empty droplets
+## 12.6 Cell calling: separating cells from empty droplets
 
 A droplet-based experiment generates far more barcodes than cells. Most droplets are empty — they captured no cell but still contain a little ambient RNA floating in the suspension, which gets barcoded and sequenced. The defining problem of the `count` step is drawing the line between barcodes that represent real cells and barcodes that represent empty droplets.
 
@@ -91,10 +91,10 @@ The classic tool for seeing this is the **barcode-rank plot** (the "knee" plot).
 Modern Cell Ranger does not just cut at the knee. It uses a two-step approach: a knee-based threshold identifies obvious high-count cells, and then an **EmptyDrops**-style test [@lun2019emptydrops] recovers real cells that happen to have lower counts by asking whether each remaining barcode's *expression profile* differs significantly from the ambient profile. A small dying cell with few UMIs but a distinctive transcriptome can thus be rescued, where a naive knee cut would have thrown it away. The consequence for you: the "filtered" matrix is the product of a statistical decision, not a simple threshold, and a soft or ambiguous knee in the plot is a sign to scrutinize that decision.
 
 ::: {.callout-note .key-concept title="🔑 Key concept — the cell-calling knee and what a pathological plot signals"}
-The barcode-rank (knee) plot is the most informative single diagnostic for a 10x run. It conveys three things at a glance: how many cells were loaded (the left plateau), how clean the separation between cells and empty droplets was (the steepness of the drop through the knee), and whether something unusual happened (the shape of the curve). A **sharp, clean knee** means cell calling was unambiguous. A **gradual slope** — a slow transition rather than a sharp drop — means there is a population of barcodes with intermediate UMI counts that may be real cells with low RNA content, damaged cells, or over-loaded droplets; `--expect-cells` (§11.9) can help force a tighter call. **Two distinct plateaus** typically indicate two populations of cells with different RNA content (e.g., large macrophages and small lymphocytes in the same suspension). A **very short upper plateau** followed by a long flat tail suggests over-loading: so many cells were loaded that many droplets captured two cells (doublets), inflating the upper plateau and depleting the lower one. The `web_summary.html` "Estimated number of cells" number is the numerical summary of this plot; always look at the plot itself when that number diverges from your expected target.
+The barcode-rank (knee) plot is the most informative single diagnostic for a 10x run. It conveys three things at a glance: how many cells were loaded (the left plateau), how clean the separation between cells and empty droplets was (the steepness of the drop through the knee), and whether something unusual happened (the shape of the curve). A **sharp, clean knee** means cell calling was unambiguous. A **gradual slope** — a slow transition rather than a sharp drop — means there is a population of barcodes with intermediate UMI counts that may be real cells with low RNA content, damaged cells, or over-loaded droplets; `--expect-cells` (§12.9) can help force a tighter call. **Two distinct plateaus** typically indicate two populations of cells with different RNA content (e.g., large macrophages and small lymphocytes in the same suspension). A **very short upper plateau** followed by a long flat tail suggests over-loading: so many cells were loaded that many droplets captured two cells (doublets), inflating the upper plateau and depleting the lower one. The `web_summary.html` "Estimated number of cells" number is the numerical summary of this plot; always look at the plot itself when that number diverges from your expected target.
 :::
 
-## 11.7 Reading `web_summary.html`
+## 12.7 Reading `web_summary.html`
 
 Every `count` run writes a `web_summary.html`. It is the single most informative QC document in the entire pipeline, and it should be the *first* thing you open — before any R. It summarizes sequencing quality, mapping, cell calling, and the barcode-rank plot in one page; the same numbers are in `metrics_summary.csv` for programmatic use. Save the `web_summary.html` alongside your raw data, because reviewers and collaborators will ask for it. To inspect it on Talapas without downloading, use VS Code's "Remote - SSH" extension and simply double-click the `.html` file in the explorer panel, or `scp` the file to your laptop.
 
@@ -113,7 +113,7 @@ A short list of the numbers that most often reveal a problem is given in @tbl-ch
 
 Reading @tbl-ch11-websummary requires context. The "Reads mapped confidently to transcriptome" metric is the most decisive: a value below 60% is almost always a reference or sample problem — either the wrong reference genome version, a contaminating organism (e.g., bacterial or mouse cell contamination in a human sample), or a chemistry mismatch where 5' reads were processed with a 3' reference (or vice versa). The "Q30 bases in barcode" metric reflects sequencing quality on the short barcode read (R1); below 90% means that many barcodes will be uncorrectable, reducing the effective cell count. "Mean reads per cell" and "Median genes per cell" should be evaluated in the context of the tissue: a PBMC sample with 15,000 reads per cell is undersequenced, but a tumor infiltrating lymphocyte sample from a cell-sparse tumor section might genuinely have fewer reads per cell due to lower loading. The skill is developing a baseline expectation for your own tissue type and flagging deviations from that baseline, not comparing against generic thresholds.
 
-## 11.8 The hand-off to the core pipeline
+## 12.8 The hand-off to the core pipeline
 
 When `count` finishes, the output lives under the `outs/` subdirectory of the run folder. @tbl-ch11-outputs describes the files most relevant to downstream analysis.
 
@@ -149,7 +149,7 @@ seu <- CreateSeuratObject(counts, project = "pbmc_1k_v3",
 
 There is a companion folder, `raw_feature_bc_matrix/`, that contains *all* barcodes including the empties. You normally ignore it — except for ambient-RNA correction tools such as SoupX, which need the empty droplets to estimate the contamination profile. Keeping both folders is cheap and occasionally essential.
 
-## 11.9 Scaling beyond one sample, and pitfalls
+## 12.9 Scaling beyond one sample, and pitfalls
 
 A single `count` run is a long, single-process, multi-threaded job. On a cluster it scales by **cores within one task** (`--cpus-per-task`), not by MPI tasks (`--ntasks`), because Cell Ranger is one Rust+Python process, not an MPI program. Give its `--localcores` the cores you allocated, and set its `--localmem` slightly *below* the scheduler's memory ceiling so that I/O buffers and brief spikes do not push the job over the hard limit and trigger a silent kill. A "Killed" with no error message is, nine times out of ten, exactly this. In practice a job requesting `--mem=128G` should pass `--localmem=120` to Cell Ranger.
 
@@ -192,7 +192,7 @@ A few recurring pitfalls are worth internalizing; @tbl-ch11-pitfalls collects th
 **Default: `true` in Cell Ranger ≤ 7; `false` in Cell Ranger ≥ 8 (must be specified explicitly).** The aligned BAM file (`possorted_genome_bam.bam`) is large — 10–30 GB per sample — and is not needed for a standard scRNA-seq analysis that only uses the counts matrix. It is required for splice-junction analysis, allele-specific methods, re-alignment against a different reference, and certain advanced QC tools. Omitting it (or explicitly setting `--create-bam=false` in newer versions) saves substantial disk space. Set `--create-bam=true` explicitly when you have a downstream use for the aligned reads; otherwise the disk savings from omitting the BAM are significant for multi-sample projects.
 :::
 
-## 11.10 Alternatives to Cell Ranger
+## 12.10 Alternatives to Cell Ranger
 
 Cell Ranger is the official 10x pipeline, but it is not the only way to turn FASTQs into a counts matrix, and the open-source alternatives are often faster and more flexible. @tbl-ch11-alternatives compares the three main options.
 
@@ -209,11 +209,11 @@ Reading @tbl-ch11-alternatives: the choice between tools depends on what you are
 
 All three accept custom references easily, which matters for non-model organisms where no 10x reference exists.
 
-## 11.11 See also
+## 12.11 See also
 
-- [Lecture 11 — Cell Ranger: Raw Reads to Counts](../Lecture_Folder/Lecture_11_CellRanger.html)
-- [Tutorial 11 — Raw Data + Cell Ranger `count` on Talapas](../Exercise_Folder/Tutorial_11_CellRanger_RawData.html)
-- [Chapter 12 — Raw scATAC-seq Processing](Chapter_12_scATAC_CellRanger.html) — the chromatin companion
+- [Lecture 12 — Cell Ranger: Raw Reads to Counts](../Lecture_Folder/Lecture_12_CellRanger.html)
+- [Tutorial 12 — Raw Data + Cell Ranger `count` on Talapas](../Exercise_Folder/Tutorial_12_CellRanger_RawData.html)
+- [Chapter 13 — Raw scATAC-seq Processing](Chapter_13_scATAC_CellRanger.html) — the chromatin companion
 - [Chapter 1 — QC & Preprocessing](Chapter_01_Preprocessing.html) — where the matrix is picked up
 - [10x Genomics Cell Ranger documentation](https://www.10xgenomics.com/support/software/cell-ranger/latest)
 

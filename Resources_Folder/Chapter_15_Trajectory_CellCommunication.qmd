@@ -1,5 +1,5 @@
 ---
-title: "Chapter 14 — Trajectory Inference & Cell–Cell Communication"
+title: "Chapter 15 — Trajectory Inference & Cell–Cell Communication"
 author: "Single Cell RNA-seq Workshop"
 format:
   html:
@@ -18,10 +18,10 @@ editor: visual
 ---
 
 ::: callout-note
-**Where this chapter sits.** Companion to **[Lecture 14](../Lecture_Folder/Lecture_14_Trajectory_CellCommunication.html)** and **[Tutorial 14](../Exercise_Folder/Tutorial_14_Trajectory_CellCommunication.html)**. **Prerequisites:** an annotated, integrated object ([Chapter 4](Chapter_04_Reference_Annotation.html), [Chapter 5](Chapter_05_Integration.html)). A bonus chapter — these analyses are optional extensions of the core workflow.
+**Where this chapter sits.** Companion to **[Lecture 15](../Lecture_Folder/Lecture_15_Trajectory_CellCommunication.html)** and **[Tutorial 15](../Exercise_Folder/Tutorial_15_Trajectory_CellCommunication.html)**. **Prerequisites:** an annotated, integrated object ([Chapter 4](Chapter_04_Reference_Annotation.html), [Chapter 5](Chapter_05_Integration.html)). A bonus chapter — these analyses are optional extensions of the core workflow.
 :::
 
-## 14.1 Two questions clustering cannot answer
+## 15.1 Two questions clustering cannot answer
 
 The core workflow ends with discrete clusters carrying cell-type labels. Two common follow-up questions do not fit that discrete frame:
 
@@ -30,7 +30,7 @@ The core workflow ends with discrete clusters carrying cell-type labels. Two com
 
 Both build directly on the annotated, integrated object; neither replaces the clustering that produced it. Together, trajectory and communication analyses shift the question from *what are the states?* to *how do states arise and how do they talk to each other?*
 
-## 14.2 Pseudotime and trajectory inference
+## 15.2 Pseudotime and trajectory inference
 
 A trajectory method (i) embeds cells in a reduced space, (ii) fits a graph, tree, or smooth curve through them, (iii) picks a **root**, and (iv) measures distance along that structure as pseudotime. Genes whose expression varies smoothly along pseudotime are the candidate **drivers** of the process.
 
@@ -44,7 +44,7 @@ Pseudotime is a number assigned to each cell representing its position along an 
 The most common misuse of trajectory tools is applying them to data that does not contain a continuum. If your dataset is two unrelated cell populations that happen to overlap in UMAP, any trajectory method will fit a confident-looking pseudotime axis through them — but the axis is meaningless. Before running Slingshot or Monocle, ask: is there biological reason to expect a continuous process here? The PAGA connectivity graph (from Scanpy) is the best first-pass check: it quantifies how strongly clusters are transcriptionally connected, allowing you to ask "is there a continuum?" before committing to a full trajectory model. The Saelens benchmark [@saelens2019comparison] makes this failure mode explicit with controlled-data experiments.
 :::
 
-### 14.2.1 Slingshot
+### 15.2.1 Slingshot
 
 **Slingshot** [@street2018slingshot] is one of the two tools the workshop tutorial uses. Its approach is deliberately conservative: rather than learning a continuous graph from scratch, it fits **smooth principal curves** through the existing cluster structure that the user has already derived. This means Slingshot amplifies a good clustering and respects known biology, but it also means that a mis-annotated or over-merged clustering will produce a misleading trajectory.
 
@@ -56,11 +56,11 @@ Practical notes: the curve fit is done on the cluster centroids first (the *clus
 `slingshot(sce, clusterLabels = ..., reducedDim = ..., start.clus = "ClusterName")` specifies the root cluster from which pseudotime is measured. **No default** — the argument is required and there is no meaningful fallback. If omitted, Slingshot attempts to infer a root automatically, but the result is unreliable without biological guidance. The root choice is the single most influential parameter in the analysis: swapping it to any other cluster reverses or restructures the entire trajectory. Justify the root with at least one of: known progenitor markers expressed in that cluster; CytoTRACE scores highest there; RNA velocity arrows pointing away from it. Optionally, `end.clus` can also be specified to constrain the terminal state. When multiple lineages are expected, omit `end.clus` and let Slingshot find branches from the common root.
 :::
 
-### 14.2.2 Monocle 3
+### 15.2.2 Monocle 3
 
 **Monocle 3** [@trapnell2014monocle; @cao2019monocle3] takes a different architectural approach: rather than fitting curves through an existing cluster structure, it learns a **principal graph** directly from the cell embedding using a reversed-graph embedding algorithm. A principal graph can have branch points, allowing Monocle 3 to model more complex topologies than a simple tree.
 
-The core workflow is: `new_cell_data_set()` → `preprocess_cds()` (PCA) → `reduce_dimension()` (UMAP) → `cluster_cells()` → `learn_graph()` → `order_cells()`. The last step, `order_cells()`, is **interactive** — it opens a plot in which the user clicks the root node of the graph. This cannot be automated in a batch script, which is why the Module 14 tutorial keeps it as a commented sketch rather than a runnable block. For reproducibility, record the root node ID or the root cluster name in your methods.
+The core workflow is: `new_cell_data_set()` → `preprocess_cds()` (PCA) → `reduce_dimension()` (UMAP) → `cluster_cells()` → `learn_graph()` → `order_cells()`. The last step, `order_cells()`, is **interactive** — it opens a plot in which the user clicks the root node of the graph. This cannot be automated in a batch script, which is why the Module 15 tutorial keeps it as a commented sketch rather than a runnable block. For reproducibility, record the root node ID or the root cluster name in your methods.
 
 Monocle 3 can also perform differential expression along pseudotime using a likelihood-ratio test that models gene expression as a smooth function of pseudotime via a principal-graph-dependent spline. Genes that vary significantly along the inferred path are the trajectory's molecular drivers. This is a powerful feature absent from Slingshot's core; however, Slingshot's pseudotimes can be plugged into `tradeSeq` [@vandenberge2020tradeseq] for a similar generalized additive model (GAM) approach to pseudotime-dependent DE.
 
@@ -70,7 +70,7 @@ Monocle 3 can also perform differential expression along pseudotime using a like
 
 **`tradeSeq` for pseudotime-dependent DE.** Once pseudotimes are estimated by Slingshot (or any other method), `tradeSeq` [@vandenberge2020tradeseq] fits a generalized additive model (GAM) to each gene using a penalized spline of pseudotime as the predictor. The GAM captures non-linear expression dynamics — a gene that peaks mid-trajectory and then declines will be detected even though its mean at start and end is similar. Key tests include `associationTest()` (does the gene vary along pseudotime at all?) and `startVsEndTest()` (is the gene significantly different between the root and the terminal state?). `tradeSeq` integrates naturally with Slingshot because it can take the `SlingshotDataSet` object directly and model branching lineages simultaneously.
 
-### 14.2.3 Choosing and validating a root
+### 15.2.3 Choosing and validating a root
 
 The single most important user choice in trajectory inference is the **root**: pseudotime has no inherent direction, so the biologist must declare which end is the start — usually a known progenitor population. A wrong root reverses the entire narrative, making differentiation appear to run backward.
 
@@ -88,9 +88,9 @@ The deepest pitfall is more fundamental: **the algorithm will return a trajector
 | **Diffusion pseudotime** | Random-walk distance from root cell | Principled; handles sparse data well | Sensitive to root cell choice; slow on large N |
 | **tradeSeq** (pseudotime DE) | GAM on pseudotime from any upstream method | Powerful per-gene pseudotime DE; works with Slingshot output | Post-hoc only; needs well-estimated pseudotime |
 
-: Major trajectory inference tools, their algorithmic approaches, and trade-offs. Slingshot and Monocle 3 are the primary tools used in Tutorial 14. {#tbl-ch14-trajectory-methods}
+: Major trajectory inference tools, their algorithmic approaches, and trade-offs. Slingshot and Monocle 3 are the primary tools used in Tutorial 15. {#tbl-ch14-trajectory-methods}
 
-## 14.3 RNA velocity — adding direction
+## 15.3 RNA velocity — adding direction
 
 Pseudotime supplies an ordering but not an arrow. **RNA velocity** recovers the direction of cellular movement by splitting reads into **unspliced** (intron-containing, newly transcribed) and **spliced** (mature, processed) counts per gene. A gene with a high unspliced-to-spliced ratio is being actively induced: the cell is producing more pre-mRNA than its current steady-state level predicts, meaning it is moving toward a higher-expression state for that gene. Conversely, a gene with a low unspliced-to-spliced ratio is being downregulated. The per-gene signals are combined into a per-cell velocity vector that can be projected onto the UMAP embedding as an arrow, giving each cell an estimated direction of travel.
 
@@ -104,7 +104,7 @@ Velocity analysis requires a spliced/unspliced count matrix produced by `velocyt
 
 Important caveats: RNA velocity assumes near-steady-state kinetics for most genes, and this assumption increasingly fails in real datasets — particularly for genes at the extremes of expression, for cells undergoing rapid fate decisions, or in datasets with shallow sequencing depth. Recent benchmarks and theoretical analyses have shown that velocity arrows can be noisy, difficult to interpret, and sometimes misleading in isolation. The best practice is to treat velocity arrows as one piece of evidence in a triangle with Slingshot/Monocle pseudotime and CytoTRACE scores, not as ground truth.
 
-## 14.4 CytoTRACE — an assumption-light differentiation proxy
+## 15.4 CytoTRACE — an assumption-light differentiation proxy
 
 **CytoTRACE** [@gulati2020cytotrace] offers a biologically motivated, computationally lightweight check on differentiation state that does not require a kinetics model. The central observation is that less-differentiated cells express a broader repertoire of genes — pluripotent stem cells detect thousands more distinct genes than their terminally differentiated progeny. CytoTRACE scores each cell by the breadth of its detected transcriptome (with a correction for library size) and normalizes this into a [0, 1] scale where 1 = least differentiated.
 
@@ -112,11 +112,11 @@ Because CytoTRACE requires only a standard counts matrix and no spliced/unsplice
 
 CytoTRACE's simplicity is also its limitation: it measures transcriptional breadth, which is correlated with but not identical to differentiation potential. In highly specialized tissues where differentiated cells remain transcriptionally diverse (e.g. neurons), or in datasets where library-size differences between clusters are large and incompletely corrected, CytoTRACE can be misleading. Use it as a cross-check, not a primary result.
 
-## 14.5 Cell–cell communication
+## 15.5 Cell–cell communication
 
 scRNA-seq cannot observe receptor binding directly, but it can ask whether a **ligand** is expressed in one cell type and its cognate **receptor** in another. Combined with curated ligand–receptor databases, per-cluster expression yields a predicted signaling network [@armingol2021deciphering; @armingol2024diversifying]. The appeal is intuitive — if macrophages express a secreted cytokine and nearby T cells express its receptor, that is a candidate interaction worth investigating. The pitfall is equally intuitive: expression is not activity, and the databases are assembled from heterogeneous sources with variable experimental support.
 
-### 14.5.1 CellChat
+### 15.5.1 CellChat
 
 **CellChat** [@jin2021cellchat] is the standard R tool for cell–cell communication inference in the Seurat ecosystem. Its distinguishing feature is that it groups individual ligand–receptor pairs into biologically coherent **signaling pathways** (e.g. CXCL, MHC-II, TGF-β), making the output easier to interpret than a raw pair list. CellChat also models multi-subunit receptor complexes, requiring co-expression of all subunits rather than any one component.
 
@@ -136,7 +136,7 @@ cellchat <- aggregateNet(cellchat)
 
 The key visualization functions are `netVisual_circle()` for the aggregate interaction network, `netVisual_bubble()` for per-pathway L–R pair rankings across sender–receiver combinations, and `netVisual_aggregate()` for drilling into a single pathway. The `compareInteractions()` family allows comparison of CellChat objects between conditions, revealing which communication circuits change between, e.g., control and stimulated samples.
 
-### 14.5.2 Other tools and the LIANA consensus
+### 15.5.2 Other tools and the LIANA consensus
 
 Other widely used tools take different approaches. **CellPhoneDB** (Python) uses a permutation test against randomized cell labels to assess significance, and explicitly models multi-subunit complexes. **NicheNet** [@browaeys2020nichenet] (R) shifts the question from "are ligand and receptor co-expressed?" to "which secreted ligands can explain the differential gene expression observed in the receiver cell type?" — linking upstream signals to downstream transcriptional changes. **LIANA** [@dimitrov2022comparison] is not a single new method but a consensus framework that runs multiple methods and databases in parallel and reports a ranked consensus score. A systematic comparison by LIANA's authors showed that method choice and database choice each substantially affect which interactions are called, making a consensus approach safer than relying on a single tool.
 
@@ -155,28 +155,28 @@ Other widely used tools take different approaches. **CellPhoneDB** (Python) uses
 Every cell–cell communication tool asks the same question: "is the ligand expressed in cell type A AND is the receptor expressed in cell type B?" A positive answer means co-expression, not a verified interaction. The mRNA for a secreted ligand must be translated, processed, and secreted before it can bind a receptor — and the receptor must be on the cell surface, unoccupied, and coupled to a downstream effector. None of these post-transcriptional steps are visible to scRNA-seq. Furthermore, if the two cell types are never spatially adjacent in the tissue, co-expression is moot regardless of how high the ligand or receptor expression is. Treat the output of any communication inference tool as a list of **testable hypotheses**, not a signaling atlas.
 :::
 
-### 14.5.3 Universal caveats
+### 15.5.3 Universal caveats
 
 **Co-expression is not interaction.** Every tool in this space reports that a ligand and receptor are expressed in the right cell types — not that signaling occurs. Key limitations to state explicitly when reporting results:
 
-- **Spatial adjacency is ignored.** A ligand expressed in one cluster and a receptor in another predicts a potential interaction only if those cells are ever physically adjacent. Pairing with spatial data ([Chapter 16](Chapter_16_Spatial.html)) substantially improves specificity; `LIANA+` extends the LIANA framework to spatial data.
+- **Spatial adjacency is ignored.** A ligand expressed in one cluster and a receptor in another predicts a potential interaction only if those cells are ever physically adjacent. Pairing with spatial data ([Chapter 17](Chapter_17_Spatial.html)) substantially improves specificity; `LIANA+` extends the LIANA framework to spatial data.
 - **Secretion and diffusion are ignored.** Intracellular ligands, membrane-tethered ligands, and diffusible molecules have very different contact requirements, but most databases treat them equivalently.
 - **mRNA ≠ protein.** Post-transcriptional regulation, protein stability, and receptor internalization are invisible to transcriptomics.
 - **Database quality varies.** Databases are assembled primarily for human and mouse from heterogeneous literature sources with variable experimental support. Non-model organisms and recently characterized signaling axes are poorly covered.
 
 Treat the predicted communication network as a **hypothesis generator**. Validate top hits with spatial co-localization, receptor knockdown, or ligand perturbation before claiming a functional circuit.
 
-## 14.6 Ambient-RNA contamination and cell–cell communication
+## 15.6 Ambient-RNA contamination and cell–cell communication
 
 One underappreciated confound in cell–cell communication is **ambient RNA contamination** ([Chapter 1, §1.5](Chapter_01_Preprocessing.html)). If a highly secreted ligand is abundantly expressed in one cell type, its mRNA will enter the ambient RNA pool during dissociation. Every cell in the dataset will then show low-level "expression" of that ligand, creating false positives for communication analysis: the tool sees the ligand in cell type A and the receptor in cell type B and calls an interaction, but the ligand signal in cell type A is purely ambient bleed from the dominant cell type expressing it.
 
 Ambient correction with SoupX, DecontX, or CellBender ([Chapter 1, §1.5](Chapter_01_Preprocessing.html)) is particularly important before cell–cell communication analysis. Any interaction where the ligand-expressing cluster is the dominant cell type in the sample deserves extra scrutiny.
 
-## 14.7 A note on long reads and isoforms
+## 15.7 A note on long reads and isoforms
 
 Standard 3′ short-read scRNA-seq counts genes, not isoforms — it cannot tell which splice variant a cell uses. Pairing single-cell barcoding with **long-read** sequencing (PacBio Iso-Seq, ONT; e.g. scISO-seq) recovers full-length, isoform-resolved transcripts per cell. This connects back to the 3′ UTR annotation problem (Chapter 0 / Lecture 0): long reads both improve the annotations that short-read quantification depends on and enable per-cell isoform analysis — particularly valuable in non-model systems where alternative splicing is less well characterized.
 
-## 14.8 Common errors
+## 15.8 Common errors
 
 @tbl-ch14-errors collects the errors most commonly encountered in trajectory, velocity, and cell–cell communication workflows, their causes, and the fix.
 
@@ -193,14 +193,14 @@ Standard 3′ short-read scRNA-seq counts genes, not isoforms — it cannot tell
 
 ## Cross-references
 
-- **Lecture:** [Lecture 14 — Trajectory Inference & Cell–Cell Communication](../Lecture_Folder/Lecture_14_Trajectory_CellCommunication.html)
-- **Tutorial:** [Tutorial 14 — Trajectory & Cell–Cell Communication](../Exercise_Folder/Tutorial_14_Trajectory_CellCommunication.html)
+- **Lecture:** [Lecture 15 — Trajectory Inference & Cell–Cell Communication](../Lecture_Folder/Lecture_15_Trajectory_CellCommunication.html)
+- **Tutorial:** [Tutorial 15 — Trajectory & Cell–Cell Communication](../Exercise_Folder/Tutorial_15_Trajectory_CellCommunication.html)
 - **Prerequisites:** [Chapter 4 — Reference Annotation](Chapter_04_Reference_Annotation.html), [Chapter 5 — Integration](Chapter_05_Integration.html)
 - **Ambient RNA and its effect on communication:** [Chapter 1, §1.5](Chapter_01_Preprocessing.html)
-- **Spatial pairing for communication:** [Chapter 16 — Spatial Transcriptomics](Chapter_16_Spatial.html)
+- **Spatial pairing for communication:** [Chapter 17 — Spatial Transcriptomics](Chapter_17_Spatial.html)
 - **Benchmark:** Saelens *et al.* 2019, *Nat Biotechnol* (trajectory methods); Armingol *et al.* 2021, *Nat Rev Genet* (cell–cell communication)
 
-## 14.9 Going further
+## 15.9 Going further
 
 **Trajectory:** the benchmark of 45 methods [@saelens2019comparison] is the place to start, then the two tools the tutorial uses — Slingshot [@street2018slingshot] and Monocle [@trapnell2014monocle; @cao2019monocle3] — and the RNA-velocity papers, velocyto [@lamanno2018rnavelocity] and scVelo [@bergen2020scvelo]. **Cell–cell communication:** the two review articles [@armingol2021deciphering; @armingol2024diversifying] frame the field, CellChat [@jin2021cellchat] is the common R tool, and LIANA [@dimitrov2022comparison] both compares methods and provides a consensus. The full curated list is on [Key Papers, Reviews & Benchmarks](../Key_Papers.html).
 

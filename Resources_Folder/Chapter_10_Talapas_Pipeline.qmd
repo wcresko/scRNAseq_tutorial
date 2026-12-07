@@ -31,6 +31,8 @@ The payoff is that moving to the cluster introduces *no new analysis to learn*. 
 
 The practical difference between a notebook and a script shows up in two concrete ways. First, a notebook runs cell by cell in RStudio; you see each plot and table as it is produced, and you can pause, inspect, and change course. A script runs from start to finish as a single process: either it completes successfully and writes its output, or it fails. There is no mid-run intervention. This is why the scripts print explicit progress messages ("==== RUNNING 01_qc_preprocessing.R ====") and end with `cat("Wrote ...")` — those messages are your only window into what happened, and reading the `.out` log is how you confirm success. Second, a script on a shared cluster must be self-contained: it cannot depend on variables in your current R session, on packages installed in an interactive session that wasn't loaded by `module load`, or on data that happen to be in your current working directory. Everything it needs — the package list, the data path, the parameters — must be explicit and inside the script itself.
 
+That self-containment is why every `run_*.sbatch` in this module opens by reconstructing its software world from nothing: `module purge`, `module load miniconda3/20260319`, `conda activate scrnaseq-r-20261207`, `export R_LIBS_USER=""`. The environment — one conda build holding R and the entire package stack, made from the recipe `scripts/environment_r.yml` — is what makes the scripts behave identically in your terminal and inside a batch job; [Chapter 11](Chapter_11_Environments.html) explains the machinery in depth.
+
 ## 10.2 The dataset: why `ifnb` is not a toy
 
 The scripts run the **`ifnb` dataset** [@kang2017multiplexed], the same one used throughout the laptop tutorials. "`ifnb`" is the familiar name for these Kang *et al.* PBMCs; the pipeline actually loads them via `muscData::Kang18_8vs8()` — a Bioconductor `ExperimentHub` object (the full ~29,000-cell build, ~24,000 annotated singlets across 8 donors) that carries the per-cell donor IDs the older SeuratData `ifnb` lacks. It is worth dwelling on *why* this dataset was chosen, because the choice is what makes the cluster run a real analysis rather than a demonstration.
@@ -154,19 +156,19 @@ Beyond the core chain, five **bonus scripts** parallel the downstream bonus lapt
 
 | Script | Parallels notebook | Reads | Writes |
 |--------|--------------------|-------|--------|
-| `13_wgcna.R` | Module 13 — WGCNA | `GSE152418_*_RawCounts.txt` | `wgcna_*.csv` |
-| `14_trajectory_cellcomm.R` | Module 14 — Trajectory & Cell–Cell Comm | `ifnb_annotated.rds` | `ifnb_slingshot_pseudotime.csv` |
-| `15_scatac_signac.R` | Module 15 — scATAC-seq (Signac) | PBMC 10k scATAC files | `pbmc_atac_clustered.rds` |
-| `16_spatial.R` | Module 16 — Spatial Transcriptomics | `stxBrain` (SeuratData) | `brain_spatial_integrated.rds` |
-| `17_fair_metadata.R` | Module 17 — FAIR & Metadata | `ifnb_annotated_final.rds` | `ifnb_for_submission.h5ad` |
+| `14_wgcna.R` | Module 14 — WGCNA | `GSE152418_*_RawCounts.txt` | `wgcna_*.csv` |
+| `15_trajectory_cellcomm.R` | Module 15 — Trajectory & Cell–Cell Comm | `ifnb_annotated.rds` | `ifnb_slingshot_pseudotime.csv` |
+| `16_scatac_signac.R` | Module 16 — scATAC-seq (Signac) | PBMC 10k scATAC files | `pbmc_atac_clustered.rds` |
+| `17_spatial.R` | Module 17 — Spatial Transcriptomics | `stxBrain` (SeuratData) | `brain_spatial_integrated.rds` |
+| `18_fair_metadata.R` | Module 18 — FAIR & Metadata | `ifnb_annotated_final.rds` | `ifnb_for_submission.h5ad` |
 
 : Bonus pipeline scripts (13–17). Unlike the core chain, these are largely standalone — each can run independently once its input data exist. The `run_bonus_pipeline.sbatch` wrapper runs all five in sequence but continues past failures so a missing dataset for one step does not abort the others. {#tbl-ch10-bonus}
 
-Scripts 13 (WGCNA) and 15 (scATAC) use their own datasets, downloaded into `../data/`; 14 and 17 run on the annotated `ifnb` object the core pipeline produces; 16 uses the `stxBrain` spatial dataset. Because they do not chain on each other, you can run whichever bonus analyses interest you in any order, once the relevant input exists.
+Scripts 14 (WGCNA) and 15 (scATAC) use their own datasets, downloaded into `../data/`; 14 and 17 run on the annotated `ifnb` object the core pipeline produces; 16 uses the `stxBrain` spatial dataset. Because they do not chain on each other, you can run whichever bonus analyses interest you in any order, once the relevant input exists.
 
 Just as the core eight have `run_core_pipeline.sbatch`, the bonus five have a parallel wrapper, **`run_bonus_pipeline.sbatch`**, that runs `13`–`17` in one allocation. Because they're standalone (each needs its own dataset), that wrapper does **not** abort if one step fails — it logs the failure and continues to the next — so a missing dataset for, say, WGCNA won't stop the spatial run. Submit it with `sbatch run_bonus_pipeline.sbatch` after `mkdir -p logs`.
 
-One caveat, consistent with the notebooks: steps that are inherently *interactive* or *Python-based* — Monocle3 root selection, scVelo, CellChat plotting, the `cellxgene-schema` validator — cannot be fully automated in a batch script and are kept as **commented sketches** inside the scripts, exactly as they appear in the notebooks. The bonus scripts mirror the *runnable core* of each notebook, not its interactive parts. The one exception is **RNA velocity** (Module 14), which is packaged as a runnable Python script, `14_rna_velocity_scvelo.py`, submitted via `sbatch run_python.sbatch 14_rna_velocity_scvelo.py`.
+One caveat, consistent with the notebooks: steps that are inherently *interactive* or *Python-based* — Monocle3 root selection, scVelo, CellChat plotting, the `cellxgene-schema` validator — cannot be fully automated in a batch script and are kept as **commented sketches** inside the scripts, exactly as they appear in the notebooks. The bonus scripts mirror the *runnable core* of each notebook, not its interactive parts. The one exception is **RNA velocity** (Module 15), which is packaged as a runnable Python script, `15_rna_velocity_scvelo.py`, submitted via `sbatch run_python.sbatch 15_rna_velocity_scvelo.py`.
 
 ## 10.7b Per-step resource guide
 
@@ -212,7 +214,7 @@ If you want to go *upstream* of script 01 — to start from raw FASTQs and gener
 ## Going further
 
 - **Hands-on:** [Tutorial 10 — the analysis pipeline](../Exercise_Folder/Tutorial_10_Talapas_Pipeline.html); [Tutorial 09 — SLURM Basics](../Exercise_Folder/Tutorial_09_SLURM_Basics.html) for the submission mechanics.
-- **From raw reads:** the [Full Talapas run from raw FASTQs](Talapas_FullRun_FromFASTQs.html) roadmap and the upstream Cell Ranger modules ([Chapter 11](Chapter_11_CellRanger.html), [Chapter 12](Chapter_12_scATAC_CellRanger.html)).
+- **From raw reads:** the [Full Talapas run from raw FASTQs](Talapas_FullRun_FromFASTQs.html) roadmap and the upstream Cell Ranger modules ([Chapter 12](Chapter_12_CellRanger.html), [Chapter 13](Chapter_13_scATAC_CellRanger.html)).
 - [Snakemake](https://snakemake.readthedocs.io/) [@molder2021snakemake] and [Nextflow / nf-core](https://nf-co.re/) [@ditommaso2017nextflow] — when you outgrow shell scripts and want a real workflow manager for the pipeline; pair them with Bioconda [@gruning2018bioconda] and Singularity/Apptainer [@kurtzer2017singularity] for reproducible environments.
 - **Quick reference:** the [Cheat Sheets → HPC section](../Cheat_Sheets.html).
 

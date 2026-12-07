@@ -1,5 +1,5 @@
 ---
-title: "Tutorial 15 — scATAC-seq with Signac"
+title: "Tutorial 16 — scATAC-seq with Signac"
 subtitle: "From peaks matrix to clustered cells (PBMC 10k v1, 10x)"
 author: "Single Cell RNA-seq Workshop"
 format:
@@ -32,13 +32,13 @@ Every code chunk here is tagged with `#| eval: false`, so the published page sho
 A parallel to the scRNA-seq tutorial series — but for **chromatin accessibility** (scATAC-seq). The workflow follows the standard **Signac** pipeline from the Stuart Lab on the 10x PBMC 10k scATAC-seq dataset.
 
 -   Reference vignette: [Signac PBMC scATAC-seq vignette](https://stuartlab.org/signac/articles/pbmc_vignette)
--   Companion lecture: [Lecture 15 — Bulk + scATAC-seq](../Lecture_Folder/Lecture_15_ATACseq.html)
--   Alternative toolkit walkthrough: [scNotebooks Module 11](https://integrativebioinformatics.github.io/scNotebooks/modules/en/module11/module11.html) does the same kind of analysis with **ArchR** (peak calling, motif enrichment, TF regulators, scATAC↔scRNA integration, trajectory) on Kumegawa *et al.* 2022 breast-cancer data — a useful cross-toolkit reference
+-   Companion lecture: [Lecture 16 — Bulk + scATAC-seq](../Lecture_Folder/Lecture_16_ATACseq.html)
+-   Alternative toolkit walkthrough: [scNotebooks Module 12](https://integrativebioinformatics.github.io/scNotebooks/modules/en/module11/module11.html) does the same kind of analysis with **ArchR** (peak calling, motif enrichment, TF regulators, scATAC↔scRNA integration, trajectory) on Kumegawa *et al.* 2022 breast-cancer data — a useful cross-toolkit reference
 
 ::: {.callout-tip title="How to use this page"}
 The rendered HTML shows the code but does **not** execute it. To run it:
 
-1.  Download the `.qmd` source: <a href="Tutorial_15_scATACseq_Signac.qmd.txt" download="Tutorial_15_scATACseq_Signac.qmd">Tutorial_15_scATACseq_Signac.qmd</a>. If your browser saves the file as `Tutorial_15_scATACseq_Signac.qmd.txt`, **drop the trailing `.txt`** so the filename ends in `.qmd`, then open it in RStudio.
+1.  Download the `.qmd` source: <a href="Tutorial_16_scATACseq_Signac.qmd.txt" download="Tutorial_16_scATACseq_Signac.qmd">Tutorial_16_scATACseq_Signac.qmd</a>. If your browser saves the file as `Tutorial_16_scATACseq_Signac.qmd.txt`, **drop the trailing `.txt`** so the filename ends in `.qmd`, then open it in RStudio.
 2.  Download the data files (block below) into `../data/`.
 3.  Work through the chunks, flipping `eval: true` as you go.
 :::
@@ -50,7 +50,7 @@ ATAC-seq measures **open chromatin** (regions accessible to Tn5), not transcript
 
 
 ::: callout-note
-**Companion book chapter:** [Chapter 15 — scATAC-seq](../Resources_Folder/Chapter_15_ATAC.html) — the long-form prose treatment of this tutorial's material, with cross-references to the prerequisite appendices.
+**Companion book chapter:** [Chapter 16 — scATAC-seq](../Resources_Folder/Chapter_16_ATAC.html) — the long-form prose treatment of this tutorial's material, with cross-references to the prerequisite appendices.
 :::
 
 
@@ -72,7 +72,7 @@ Only the **v1** release is pinned to hg19. The *Next GEM v1.1* re-release of the
 The four v1 (hg19) files load directly into Signac — there is no R-package download for them, so fetch them once from the 10x CDN into your project's `data/` folder (`../data/` when you run the commands from `scripts/`):
 
 ```{bash}
-#| label: M15-mkdir_p_data_cd
+#| label: M16-mkdir_p_data_cd
 #| eval: false
 mkdir -p ../data && cd ../data
 
@@ -108,7 +108,7 @@ By the end of this exercise you will be able to:
 If you ever need to bring a third-party peak set or annotation onto the build you're working on, do a coordinate **liftOver** with `rtracklayer` and a UCSC chain file. Don't try to remap by gene name — coordinate offsets between hg19 and hg38 are nontrivial.
 
 ```{r}
-#| label: M15-load_hg19_bed_style
+#| label: M16-load_hg19_bed_style
 #| eval: false
 library(rtracklayer)
 
@@ -131,13 +131,13 @@ A few coordinates may map to multiple intervals (or none) — `liftOver()` retur
 The *Think about it* prompts on this page have inline answers (click "Show answer" / "Click for answer" to expand). For the full **runnable instructor copy** with every chunk pre-evaluated and outputs shown:
 
 - **For students:** the same `.qmd` you downloaded already contains every solution inline — just expand the collapsed answers
-- **For instructors:** render with `quarto render --profile solutions` from the `Exercise_Folder/` directory. The fully-evaluated HTML is written to `docs/Exercise_Folder/_solutions/Tutorial_15_scATACseq_Signac.html`. See [Exercise_Folder/_quarto-solutions.yml](https://github.com/wcresko/scRNAseq_tutorial/blob/main/Exercise_Folder/_quarto-solutions.yml) for the build profile
+- **For instructors:** render with `quarto render --profile solutions` from the `Exercise_Folder/` directory. The fully-evaluated HTML is written to `docs/Exercise_Folder/_solutions/Tutorial_16_scATACseq_Signac.html`. See [Exercise_Folder/_quarto-solutions.yml](https://github.com/wcresko/scRNAseq_tutorial/blob/main/Exercise_Folder/_quarto-solutions.yml) for the build profile
 :::
 
 ## Setup
 
 ```{r}
-#| label: M15-setup
+#| label: M16-setup
 
 # Packages are installed in Tutorial 00 (Setup → bonus modules) — load them here.
 library(Signac)
@@ -151,10 +151,10 @@ set.seed(2026)
 # ---------------------------------------------------------------------------
 # Output directory for this module's figures and tables.
 # Every figure/table chunk below writes a file named  Mod15_C<chunk>_<name>
-# into ../output/Mod15/ so it can be cross-referenced from the rest of the site.
-#   Mod15 = Module 15 (this tutorial);  C<n> = the nth code chunk.
+# into ../output/Mod16/ so it can be cross-referenced from the rest of the site.
+#   Mod16 = Module 16 (this tutorial);  C<n> = the nth code chunk.
 # ---------------------------------------------------------------------------
-out_dir <- "../output/Mod15"
+out_dir <- "../output/Mod16"
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create("../data",  showWarnings = FALSE)   # shared .rds hand-off folder (sibling of scripts/, created one level up)
 message("This module writes its figures & tables to: ", normalizePath(out_dir))
@@ -226,7 +226,7 @@ These columns feed directly into the ATAC QC metrics computed in Step 4.
 ## Step 1 — Peek at the fragment file
 
 ```{r}
-#| label: M15-peek_fragments
+#| label: M16-peek_fragments
 
 frag.file <- read.delim(
   "../data/atac_v1_pbmc_10k_fragments.tsv.gz",
@@ -260,7 +260,7 @@ readr::write_csv(tibble::as_tibble(frag_preview),
 ## Step 2 — Load the peaks matrix and create the object
 
 ```{r}
-#| label: M15-load_matrix
+#| label: M16-load_matrix
 
 counts <- Read10X_h5("../data/atac_v1_pbmc_10k_filtered_peak_bc_matrix.h5")
 counts[1:5, 1:5]
@@ -305,7 +305,7 @@ pbmc
 ## Step 3 — Add gene annotation
 
 ```{r}
-#| label: M15-annotation
+#| label: M16-annotation
 
 annotations <- GetGRangesFromEnsDb(ensdb = EnsDb.Hsapiens.v75)
 seqlevels(annotations) <- paste0("chr", seqlevels(annotations))  # UCSC naming
@@ -329,7 +329,7 @@ Annotation(pbmc) <- annotations
 ## Step 4 — Compute ATAC-specific QC metrics
 
 ```{r}
-#| label: M15-qc_compute
+#| label: M16-qc_compute
 
 pbmc <- NucleosomeSignal(pbmc)
 pbmc <- TSSEnrichment(object = pbmc, fast = FALSE)
@@ -359,7 +359,7 @@ colnames(pbmc@meta.data)
 ## Step 5 — Visualize QC
 
 ```{r}
-#| label: M15-qc_viz
+#| label: M16-qc_viz
 #| fig-cap: "ATAC QC density scatters (depth/nucleosome signal vs TSS enrichment) and per-metric violins for the PBMC 10k cells."
 
 a1 <- DensityScatter(pbmc, x = "nCount_ATAC",
@@ -380,7 +380,7 @@ p_qc_density <- (a1 | a2) +
   patchwork::plot_annotation(
     title    = "scATAC-seq QC density scatters — PBMC 10k v1",
     subtitle = "Good cells: sufficient depth, high TSS enrichment, low nucleosome signal",
-    caption  = "Module 15 · scATAC-seq with Signac"
+    caption  = "Module 16 · scATAC-seq with Signac"
   )
 p_qc_density
 
@@ -396,7 +396,7 @@ p_qc_vln <- p_qc_vln +
   patchwork::plot_annotation(
     title    = "Per-cell ATAC QC metric distributions — PBMC 10k v1",
     subtitle = "Depth, complexity, TSS enrichment, nucleosome signal, blacklist ratio and peak-read fraction",
-    caption  = "Module 15 · scATAC-seq with Signac"
+    caption  = "Module 16 · scATAC-seq with Signac"
   )
 p_qc_vln
 
@@ -428,7 +428,7 @@ The **density scatters** (left pair) show each cell as a point; color indicates 
 ## Step 6 — Filter low-quality cells
 
 ```{r}
-#| label: M15-filter
+#| label: M16-filter
 
 pbmc <- subset(
   x = pbmc,
@@ -458,10 +458,10 @@ pbmc
 
 ## Step 7 — TF-IDF normalization, top features, SVD
 
-[]{#lst-M15-lsi}
+[]{#lst-M16-lsi}
 
 ```{r}
-#| label: M15-lsi
+#| label: M16-lsi
 #| fig-cap: "Correlation between each LSI component and sequencing depth; component 1 is the depth-confounded one to drop."
 
 pbmc <- RunTFIDF(pbmc)
@@ -488,7 +488,7 @@ The `DepthCor` bar chart shows the Pearson correlation of each LSI component wit
 
 ::: {.callout-important title="Think about it"}
 1.  RNA uses `LogNormalize`. ATAC uses **TF-IDF**. Why the different normalization?
-2.  Why is the **first LSI component often discarded** (see [code](#lst-M15-lsi))?
+2.  Why is the **first LSI component often discarded** (see [code](#lst-M16-lsi))?
 
 <details>
 
@@ -503,7 +503,7 @@ The `DepthCor` bar chart shows the Pearson correlation of each LSI component wit
 ## Step 8 — Non-linear embedding and clustering
 
 ```{r}
-#| label: M15-umap_cluster
+#| label: M16-umap_cluster
 #| fig-cap: "UMAP of the PBMC 10k scATAC-seq cells coloured by SLM cluster (LSI dims 2:30)."
 
 pbmc <- RunUMAP(pbmc, reduction = "lsi", dims = 2:30)
@@ -546,7 +546,7 @@ Each point on the UMAP is a cell, colored by SLM cluster. For PBMC scATAC-seq yo
 ## Save the object
 
 ```{r}
-#| label: M15-save
+#| label: M16-save
 
 saveRDS(pbmc, file = "../data/pbmc_atac_clustered.rds")
 ```
@@ -564,7 +564,7 @@ Signac's `FindMotifs()` and `chromVAR` are the in-R toolchain. **HOMER** (`findM
 The input HOMER expects is a tab-separated peak file with `chr / start / end / strand` columns. From your Signac peak set:
 
 ```{r}
-#| label: M15-peaks_granges_pbmc_peaks
+#| label: M16-peaks_granges_pbmc_peaks
 #| eval: false
 peaks <- granges(pbmc[["peaks"]])
 df <- data.frame(
@@ -580,7 +580,7 @@ write.table(df, "results/peaks_homer.bed", quote = FALSE,
 Then run HOMER from the shell:
 
 ```{bash}
-#| label: M15-background_all_open_regions
+#| label: M16-background_all_open_regions
 #| eval: false
 # Background = all open regions; foreground = your peaks of interest
 findMotifsGenome.pl results/peaks_homer.bed hg19 results/homer_out -size 200

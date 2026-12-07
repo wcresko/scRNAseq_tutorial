@@ -1,5 +1,5 @@
 ---
-title: "Tutorial 17 — FAIR Metadata & Submission"
+title: "Tutorial 18 — FAIR Metadata & Submission"
 subtitle: "Build a CELLxGENE-conformant metadata sheet, convert Seurat → AnnData, generate GEO + BioSample upload templates"
 author: "Single Cell RNA-seq Workshop"
 format:
@@ -29,11 +29,11 @@ Every code chunk here is tagged with `#| eval: false`, so the published page sho
 
 ## About this tutorial
 
-The hands-on companion to **[Lecture 17 — FAIR Principles & Data Sharing](../Lecture_Folder/Lecture_17_FAIR_DataSharing.html)** and the parallel of [scNotebooks Module 13](https://integrativebioinformatics.github.io/scNotebooks/modules/en/module13/module13.html). We take the annotated `ifnb` object from Tutorial 04 and walk through what it would take to **deposit it for real** in NCBI + CELLxGENE Discover:
+The hands-on companion to **[Lecture 18 — FAIR Principles & Data Sharing](../Lecture_Folder/Lecture_18_FAIR_DataSharing.html)** and the parallel of [scNotebooks Module 14](https://integrativebioinformatics.github.io/scNotebooks/modules/en/module13/module13.html). We take the annotated `ifnb` object from Tutorial 04 and walk through what it would take to **deposit it for real** in NCBI + CELLxGENE Discover:
 
 
 ::: callout-note
-**Companion book chapter:** [Chapter 17 — FAIR & Data Sharing](../Resources_Folder/Chapter_17_FAIR.html) — the long-form prose treatment of this tutorial's material, with cross-references to the prerequisite appendices.
+**Companion book chapter:** [Chapter 18 — FAIR & Data Sharing](../Resources_Folder/Chapter_18_FAIR.html) — the long-form prose treatment of this tutorial's material, with cross-references to the prerequisite appendices.
 :::
 
 
@@ -48,7 +48,7 @@ The hands-on companion to **[Lecture 17 — FAIR Principles & Data Sharing](../L
 The exercise is designed so you can run it on the workshop's `ifnb` object **and** re-run it on your own data later, replacing the metadata fields.
 
 ::: {.callout-tip title="How to use this page"}
-1.  Download the `.qmd` source: <a href="Tutorial_17_FAIR_Metadata.qmd.txt" download="Tutorial_17_FAIR_Metadata.qmd">Tutorial_17_FAIR_Metadata.qmd</a>. If your browser saves the file as `Tutorial_17_FAIR_Metadata.qmd.txt`, **drop the trailing `.txt`** so the filename ends in `.qmd`, then open it in RStudio.
+1.  Download the `.qmd` source: <a href="Tutorial_18_FAIR_Metadata.qmd.txt" download="Tutorial_18_FAIR_Metadata.qmd">Tutorial_18_FAIR_Metadata.qmd</a>. If your browser saves the file as `Tutorial_18_FAIR_Metadata.qmd.txt`, **drop the trailing `.txt`** so the filename ends in `.qmd`, then open it in RStudio.
 2.  Make sure you have completed **[Tutorial 04 — Reference Annotation](Tutorial_04_Reference_Annotation.html)** — it writes `ifnb_annotated_final.rds`.
 3.  Work through the chunks, flipping `eval: true` as you go.
 :::
@@ -80,13 +80,13 @@ The exercise is designed so you can run it on the workshop's `ifnb` object **and
 The *Think about it* prompts on this page have inline answers (click "Show answer" / "Click for answer" to expand). For the full **runnable instructor copy** with every chunk pre-evaluated and outputs shown:
 
 - **For students:** the same `.qmd` you downloaded already contains every solution inline — just expand the collapsed answers
-- **For instructors:** render with `quarto render --profile solutions` from the `Exercise_Folder/` directory. The fully-evaluated HTML is written to `docs/Exercise_Folder/_solutions/Tutorial_17_FAIR_Metadata.html`. See [Exercise_Folder/_quarto-solutions.yml](https://github.com/wcresko/scRNAseq_tutorial/blob/main/Exercise_Folder/_quarto-solutions.yml) for the build profile
+- **For instructors:** render with `quarto render --profile solutions` from the `Exercise_Folder/` directory. The fully-evaluated HTML is written to `docs/Exercise_Folder/_solutions/Tutorial_18_FAIR_Metadata.html`. See [Exercise_Folder/_quarto-solutions.yml](https://github.com/wcresko/scRNAseq_tutorial/blob/main/Exercise_Folder/_quarto-solutions.yml) for the build profile
 :::
 
 ## Setup
 
 ```{r}
-#| label: M17-setup
+#| label: M18-setup
 library(Seurat)
 library(tidyverse)
 
@@ -100,10 +100,10 @@ set.seed(2026)
 # ---------------------------------------------------------------------------
 # Output directory for this module's figures and tables.
 # Every figure/table chunk below writes a file named  Mod17_C<chunk>_<name>
-# into ../output/Mod17/ so it can be cross-referenced from the rest of the site.
-#   Mod17 = Module 17 (this tutorial);  C<n> = the nth code chunk.
+# into ../output/Mod18/ so it can be cross-referenced from the rest of the site.
+#   Mod18 = Module 18 (this tutorial);  C<n> = the nth code chunk.
 # ---------------------------------------------------------------------------
-out_dir <- "../output/Mod17"
+out_dir <- "../output/Mod18"
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create("../data",  showWarnings = FALSE)   # shared .rds hand-off folder (sibling of scripts/, created one level up)
 message("This module writes its figures & tables to: ", normalizePath(out_dir))
@@ -115,7 +115,7 @@ ifnb
 ## Step 1 — Audit what's actually in the object
 
 ```{r}
-#| label: M17-audit
+#| label: M18-audit
 
 # Per-cell metadata columns
 colnames(ifnb@meta.data)
@@ -156,7 +156,7 @@ A 2030-era reanalyzer would not be able to determine species (the paper says hum
 Load the example sheet and adapt it for the `ifnb` study. In a real study, you'd build this **at experimental design time** and version-control it alongside your code.
 
 ```{r}
-#| label: M17-canonical_sheet
+#| label: M18-canonical_sheet
 
 canonical <- read_csv("../Resources_Folder/metadata_templates/canonical_sample_sheet.csv")
 canonical
@@ -196,7 +196,7 @@ CELLxGENE Discover requires a small set of per-cell columns to be present, with 
 Build a per-cell metadata frame from the canonical sheet + author cell types:
 
 ```{r}
-#| label: M17-per_cell_metadata
+#| label: M18-per_cell_metadata
 
 # Map seurat_annotations -> Cell Ontology IDs.
 cl_map <- tribble(
@@ -267,7 +267,7 @@ CELLxGENE distinguishes between **disease state** (a clinical condition) and **e
 ## Step 4 — Attach the new metadata back to the Seurat object
 
 ```{r}
-#| label: M17-attach
+#| label: M18-attach
 
 # Make sure cell ordering matches
 stopifnot(identical(per_cell$cell_barcode, colnames(ifnb)))
@@ -295,7 +295,7 @@ tibble::enframe(table(ifnb$cell_type_ontology_term_id),
 ## Step 5 — Convert Seurat → AnnData (`.h5ad`)
 
 ```{r}
-#| label: M17-to_h5ad
+#| label: M18-to_h5ad
 
 # SeuratDisk's two-step Seurat -> H5Seurat -> H5AD bridge
 # (Seurat 5 has built-in conversion via writeH5AD too if SeuratDisk is unavailable)
@@ -310,7 +310,7 @@ file.info("../data/ifnb_for_submission.h5ad")$size / 1e6   # MB
 CELLxGENE provides a **Python** validator (`cellxgene-schema`) that you can run from the command line on the resulting `.h5ad`. From a shell:
 
 ```{bash}
-#| label: M17-pip_install_cellxgene_schema
+#| label: M18-pip_install_cellxgene_schema
 #| eval: false
 # pip install cellxgene-schema
 cellxgene-schema validate data/ifnb_for_submission.h5ad
@@ -329,7 +329,7 @@ Real submissions to NCBI use the portal's online forms or batch-upload TSV templ
 ### 7a. BioSample TSV (one row per sample)
 
 ```{r}
-#| label: M17-biosample_tsv
+#| label: M18-biosample_tsv
 
 biosample <- canonical |>
   transmute(
@@ -362,7 +362,7 @@ The tibble printed by `biosample` is the BioSample upload template — one row p
 ### 7b. SRA metadata TSV (one row per sequencing run)
 
 ```{r}
-#| label: M17-sra_tsv
+#| label: M18-sra_tsv
 
 sra <- canonical |>
   transmute(
@@ -393,7 +393,7 @@ readr::write_csv(sra, file.path(out_dir, "Mod17_C8_sra_template.csv"))
 GEO's `seq_template_v2.1.xlsx` has a sample-section row per biological sample plus a processed-data row per output file. We'll generate the sample-section rows:
 
 ```{r}
-#| label: M17-geo_tsv
+#| label: M18-geo_tsv
 
 geo_samples <- canonical |>
   transmute(
@@ -441,7 +441,7 @@ readr::write_csv(geo_samples, file.path(out_dir, "Mod17_C9_geo_samples_template.
 Generate a draft from the metadata so it's ready to drop into the methods:
 
 ```{r}
-#| label: M17-data_availability
+#| label: M18-data_availability
 
 cat(glue::glue(
 "## Data Availability
@@ -485,8 +485,8 @@ For your own work, replace the canonical sheet at experimental design time, then
 
 ## See also
 
--   [Lecture 17 — FAIR Principles & Data Sharing](../Lecture_Folder/Lecture_17_FAIR_DataSharing.html)
--   [scNotebooks Module 13](https://integrativebioinformatics.github.io/scNotebooks/modules/en/module13/module13.html) — covers the same workflow with extra detail on ArrayExpress + HCA Data Portal
+-   [Lecture 18 — FAIR Principles & Data Sharing](../Lecture_Folder/Lecture_18_FAIR_DataSharing.html)
+-   [scNotebooks Module 14](https://integrativebioinformatics.github.io/scNotebooks/modules/en/module13/module13.html) — covers the same workflow with extra detail on ArrayExpress + HCA Data Portal
 -   [CELLxGENE Discover schema documentation](https://github.com/chanzuckerberg/single-cell-curation/blob/main/schema/5.0.0/schema.md)
 -   [Wilkinson et al. 2016, *Sci Data* — the original FAIR paper](https://doi.org/10.1038/sdata.2016.18)
 -   [OLS — EBI's Ontology Lookup Service](https://www.ebi.ac.uk/ols4/) — find ontology IDs for any term

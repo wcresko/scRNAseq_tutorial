@@ -1,5 +1,5 @@
 ---
-title: "Tutorial 16 — Spatial Transcriptomics with Visium"
+title: "Tutorial 17 — Spatial Transcriptomics with Visium"
 subtitle: "Load a 10x Visium tissue, find spatially variable genes, integrate two sections, and sketch cell-type deconvolution"
 author: "Single Cell RNA-seq Workshop"
 format:
@@ -33,7 +33,7 @@ A laptop-friendly **introduction to spatial transcriptomics** using 10x **Visium
 
 
 ::: callout-note
-**Companion lecture:** [Lecture 16 — Spatial Transcriptomics: Gene Expression in Tissue Context](../Lecture_Folder/Lecture_16_Spatial.html) · **Companion book chapter:** [Chapter 16 — Spatial Transcriptomics](../Resources_Folder/Chapter_16_Spatial.html) — the long-form prose treatment of this tutorial's material, with cross-references to the prerequisite appendices.
+**Companion lecture:** [Lecture 17 — Spatial Transcriptomics: Gene Expression in Tissue Context](../Lecture_Folder/Lecture_17_Spatial.html) · **Companion book chapter:** [Chapter 17 — Spatial Transcriptomics](../Resources_Folder/Chapter_17_Spatial.html) — the long-form prose treatment of this tutorial's material, with cross-references to the prerequisite appendices.
 :::
 
 
@@ -50,7 +50,7 @@ You'll learn to:
 :::
 
 ::: {.callout-tip title="How to use this page"}
-1.  Download the `.qmd` source: <a href="Tutorial_16_Spatial_Transcriptomics.qmd.txt" download="Tutorial_16_Spatial_Transcriptomics.qmd">Tutorial_16_Spatial_Transcriptomics.qmd</a>. If your browser saves the file as `Tutorial_16_Spatial_Transcriptomics.qmd.txt`, **drop the trailing `.txt`** so the filename ends in `.qmd`, then open it in RStudio.
+1.  Download the `.qmd` source: <a href="Tutorial_17_Spatial_Transcriptomics.qmd.txt" download="Tutorial_17_Spatial_Transcriptomics.qmd">Tutorial_17_Spatial_Transcriptomics.qmd</a>. If your browser saves the file as `Tutorial_17_Spatial_Transcriptomics.qmd.txt`, **drop the trailing `.txt`** so the filename ends in `.qmd`, then open it in RStudio.
 2.  Install the `stxBrain` dataset once (one R command — see [Setup](#setup)).
 3.  Work through the chunks, flipping `eval: true` as you go.
 :::
@@ -91,13 +91,13 @@ A Visium "spot" is **not a single cell.** Most analyses borrow the language of s
 The *Think about it* prompts on this page have inline answers (click "Show answer" / "Click for answer" to expand). For the full **runnable instructor copy** with every chunk pre-evaluated and outputs shown:
 
 - **For students:** the same `.qmd` you downloaded already contains every solution inline — just expand the collapsed answers
-- **For instructors:** render with `quarto render --profile solutions` from the `Exercise_Folder/` directory. The fully-evaluated HTML is written to `docs/Exercise_Folder/_solutions/Tutorial_16_Spatial_Transcriptomics.html`. See [Exercise_Folder/_quarto-solutions.yml](https://github.com/wcresko/scRNAseq_tutorial/blob/main/Exercise_Folder/_quarto-solutions.yml) for the build profile
+- **For instructors:** render with `quarto render --profile solutions` from the `Exercise_Folder/` directory. The fully-evaluated HTML is written to `docs/Exercise_Folder/_solutions/Tutorial_17_Spatial_Transcriptomics.html`. See [Exercise_Folder/_quarto-solutions.yml](https://github.com/wcresko/scRNAseq_tutorial/blob/main/Exercise_Folder/_quarto-solutions.yml) for the build profile
 :::
 
 ## Setup {#setup}
 
 ```{r}
-#| label: M16-setup
+#| label: M17-setup
 
 # Packages are installed in Tutorial 00 (Setup → bonus modules); the stxBrain
 # dataset install is on the Datasets page. Here we just load the libraries.
@@ -109,10 +109,10 @@ library(patchwork)
 # ---------------------------------------------------------------------------
 # Output directory for this module's figures and tables.
 # Every figure/table chunk below writes a file named  Mod16_C<chunk>_<name>
-# into ../output/Mod16/ so it can be cross-referenced from the rest of the site.
-#   Mod16 = Module 16 (this tutorial);  C<n> = the nth code chunk.
+# into ../output/Mod17/ so it can be cross-referenced from the rest of the site.
+#   Mod17 = Module 17 (this tutorial);  C<n> = the nth code chunk.
 # ---------------------------------------------------------------------------
-out_dir <- "../output/Mod16"
+out_dir <- "../output/Mod17"
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create("../data",  showWarnings = FALSE)   # shared .rds hand-off folder (sibling of scripts/, created one level up)
 message("This module writes its figures & tables to: ", normalizePath(out_dir))
@@ -136,7 +136,7 @@ set.seed(2026)
 ## Step 1 — Load both sections
 
 ```{r}
-#| label: M16-load
+#| label: M17-load
 
 ant  <- LoadData("stxBrain", type = "anterior1")
 post <- LoadData("stxBrain", type = "posterior1")
@@ -175,7 +175,7 @@ tibble::tibble(
 The same per-spot QC metrics as scRNA-seq apply: `nCount_Spatial`, `nFeature_Spatial`, percent mitochondrial. **But also visualize them spatially** — a localized QC outlier (e.g. one corner of the tissue with low UMI counts) is a tissue artefact (bubble, fold, edge cells), not random noise.
 
 ```{r}
-#| label: M16-qc
+#| label: M17-qc
 #| fig-cap: "Per-spot QC for the anterior section: violin distributions and the same metrics overlaid on the tissue."
 
 ant[["percent.mt"]] <- PercentageFeatureSet(ant, pattern = "^mt-")
@@ -191,7 +191,7 @@ p1 <- p1 +
   patchwork::plot_annotation(
     title    = "Per-spot QC metrics — stxBrain anterior section",
     subtitle = "UMIs/spot, genes/spot and mitochondrial % distributions",
-    caption  = "Module 16 · Spatial Transcriptomics"
+    caption  = "Module 17 · Spatial Transcriptomics"
   )
 
 # Spatial overlay — same metrics, on the tissue
@@ -203,7 +203,7 @@ p2 <- p2 +
   patchwork::plot_annotation(
     title    = "Spatial QC overlay — stxBrain anterior section",
     subtitle = "UMIs/spot and mitochondrial % on the histology image",
-    caption  = "Module 16 · Spatial Transcriptomics"
+    caption  = "Module 17 · Spatial Transcriptomics"
   )
 
 p1
@@ -241,7 +241,7 @@ White matter is famously low-yield on Visium because the tissue is mostly axons 
 `SCTransform` is the recommended normalization for Visium because spot-level counts have a **wider dynamic range** than single-cell counts (each spot pools 1–10 cells), and `SCTransform`'s regularized negative binomial model handles that better than `LogNormalize`.
 
 ```{r}
-#| label: M16-norm
+#| label: M17-norm
 
 ant  <- SCTransform(ant,  assay = "Spatial", verbose = FALSE)
 post <- SCTransform(post, assay = "Spatial", verbose = FALSE)
@@ -261,14 +261,14 @@ Sanity-check that the data captures known anatomy. For the mouse brain:
 -   `Cck` — broadly cortical inhibitory neurons
 
 ```{r}
-#| label: M16-markers
+#| label: M17-markers
 
 p_markers_ant <- SpatialFeaturePlot(ant, features = c("Hpca", "Plp1", "Sst"),
                    ncol = 3, alpha = c(0.1, 1)) +
   patchwork::plot_annotation(
     title    = "Anatomical markers on tissue — anterior section",
     subtitle = "Hpca (hippocampus), Plp1 (white matter), Sst (interneurons)",
-    caption  = "Module 16 · Spatial Transcriptomics"
+    caption  = "Module 17 · Spatial Transcriptomics"
   )
 
 p_markers_post <- SpatialFeaturePlot(post, features = c("Hpca", "Plp1", "Pcp4"),
@@ -276,7 +276,7 @@ p_markers_post <- SpatialFeaturePlot(post, features = c("Hpca", "Plp1", "Pcp4"),
   patchwork::plot_annotation(
     title    = "Anatomical markers on tissue — posterior section",
     subtitle = "Hpca (hippocampus), Plp1 (white matter), Pcp4 (cerebellum)",
-    caption  = "Module 16 · Spatial Transcriptomics"
+    caption  = "Module 17 · Spatial Transcriptomics"
   )
 
 p_markers_ant
@@ -310,7 +310,7 @@ If you don't recognize the hippocampus, open the [Allen Mouse Brain Atlas](https
 Same workflow as scRNA-seq, but on the SCT assay:
 
 ```{r}
-#| label: M16-cluster
+#| label: M17-cluster
 
 ant <- ant |>
   RunPCA(assay = "SCT", verbose = FALSE) |>
@@ -329,7 +329,7 @@ p_cluster <- (p_umap + p_tis) +
   patchwork::plot_annotation(
     title    = "Spot clustering — stxBrain anterior section",
     subtitle = "SNN clusters on the SCT assay, in UMAP space and on the histology image",
-    caption  = "Module 16 · Spatial Transcriptomics"
+    caption  = "Module 17 · Spatial Transcriptomics"
   )
 p_cluster
 
@@ -359,7 +359,7 @@ Real cell types are spatially organized in tissue — neurons in cortex, oligode
 Some genes are variable *and* their variation has spatial structure (a clear pattern on the tissue), some are variable but spatially random. The first kind is what you usually want to study in a spatial dataset.
 
 ```{r}
-#| label: M16-svf
+#| label: M17-svf
 
 ant <- FindSpatiallyVariableFeatures(
   ant,
@@ -376,7 +376,7 @@ p_svf <- SpatialFeaturePlot(ant, features = top_sv, ncol = 3, alpha = c(0.1, 1))
   patchwork::plot_annotation(
     title    = "Top spatially variable features (Moran's I) — anterior section",
     subtitle = "Genes whose expression has the strongest spatial structure",
-    caption  = "Module 16 · Spatial Transcriptomics"
+    caption  = "Module 17 · Spatial Transcriptomics"
   )
 p_svf
 
@@ -409,7 +409,7 @@ Either (a) genuine cell-cell heterogeneity within an anatomical region (rare cel
 The same two-sample integration logic as `ifnb`, but on Visium. We use `SCTransform` integration:
 
 ```{r}
-#| label: M16-merge_integrate
+#| label: M17-merge_integrate
 
 # Each section is its own "batch"
 ant$slice  <- "anterior"
@@ -443,7 +443,7 @@ p_int_umap <- DimPlot(brain, group.by = c("slice", "seurat_clusters")) +
   patchwork::plot_annotation(
     title    = "Integrated UMAP — anterior + posterior sections",
     subtitle = "Coloured by section of origin and by joint cluster",
-    caption  = "Module 16 · Spatial Transcriptomics"
+    caption  = "Module 17 · Spatial Transcriptomics"
   )
 p_int_umap
 
@@ -452,7 +452,7 @@ p_int_spatial <- SpatialDimPlot(brain, label = TRUE) +
   patchwork::plot_annotation(
     title    = "Integrated clusters on tissue — both sections",
     subtitle = "Joint cluster assignments mapped back onto each section",
-    caption  = "Module 16 · Spatial Transcriptomics"
+    caption  = "Module 17 · Spatial Transcriptomics"
   )
 p_int_spatial
 
@@ -488,7 +488,7 @@ This is too heavy to install and run end-to-end here, but the recipe is:
 *Optional reference recipe — left `#| eval: false`; it's heavy to run and is here as a pattern for your own data, so you don't need to change anything.*
 
 ```{r}
-#| label: M16-deconv_recipe
+#| label: M17-deconv_recipe
 #| eval: false
 
 # Reference recipe for an actual deconvolution with spacexr (RCTD).
@@ -511,7 +511,7 @@ For the laptop workflow here, **a fast proxy** is to compute a **module score** 
 *Optional illustrative sketch — left `#| eval: false`; you don't need to change it.*
 
 ```{r}
-#| label: M16-module_score
+#| label: M17-module_score
 #| eval: false
 
 # Illustrative sketch only (cross-species gene-name conversion is non-trivial):
@@ -524,7 +524,7 @@ SpatialFeaturePlot(brain, features = "Microglia1")
 ## Step 9 — Save
 
 ```{r}
-#| label: M16-save
+#| label: M17-save
 
 dir.create("../data", showWarnings = FALSE)
 saveRDS(brain, "../data/stxBrain_integrated.rds")

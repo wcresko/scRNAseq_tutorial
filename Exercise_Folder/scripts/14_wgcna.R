@@ -1,11 +1,11 @@
 #!/usr/bin/env Rscript
-# Talapas analysis pipeline 13 — parallels laptop Tutorial 13 (WGCNA).
+# Talapas analysis pipeline 13 — parallels laptop Tutorial 14 (WGCNA).
 # Standalone bonus track. Dataset: GSE152418 COVID-19 PBMC bulk RNA-seq.
-# Learning notebook: Exercise_Folder/Tutorial_13_WGCNA.qmd
-# Run:  sbatch --job-name=wgcna --mem=64G run_rscript.sbatch 13_wgcna.R
+# Learning notebook: Exercise_Folder/Tutorial_14_WGCNA.qmd
+# Run:  sbatch --job-name=wgcna --mem=64G run_rscript.sbatch 14_wgcna.R
 # In:   ../data/GSE152418_p20047_Study1_RawCounts.txt
-# Out:  ../data/wgcna_*.csv, ../output/Mod13/
-# Figures/tables (match the Mod13 notebook filenames): ../output/Mod13/Mod13_C*_*
+# Out:  ../data/wgcna_*.csv, ../output/Mod14/
+# Figures/tables (match the Mod14 notebook filenames): ../output/Mod14/Mod13_C*_*
 
 suppressPackageStartupMessages({
   library(WGCNA); library(DESeq2); library(GEOquery); library(tidyverse)
@@ -13,7 +13,7 @@ suppressPackageStartupMessages({
 })
 set.seed(2026)
 DATA_DIR <- Sys.getenv("DATA_DIR", "../data")
-OUT_DIR  <- Sys.getenv("OUT_DIR",  "../output/Mod13") # figures/tables, named to match Tutorial_13.qmd
+OUT_DIR  <- Sys.getenv("OUT_DIR",  "../output/Mod14") # figures/tables, named to match Tutorial_13.qmd
 dir.create(DATA_DIR, showWarnings = FALSE, recursive = TRUE)  # input datasets land here
 dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 message("[dirs] data -> ", normalizePath(DATA_DIR), "  |  figures/tables -> ", normalizePath(OUT_DIR))
@@ -24,7 +24,7 @@ desc   <- dplyr::desc;   slice  <- dplyr::slice
 rename <- dplyr::rename; first  <- dplyr::first
 
 # --- Figure saving --------------------------------------------------------
-# save_fig(): write each figure as .png + .svg (vector). See Tutorial_13_WGCNA.qmd.
+# save_fig(): write each figure as .png + .svg (vector). See Tutorial_14_WGCNA.qmd.
 save_fig <- function(filename, plot, width, height, dpi = 300, ...) {
   ggplot2::ggsave(filename, plot, width = width, height = height, dpi = dpi, ...)
   svg_path <- paste0(tools::file_path_sans_ext(filename), ".svg")
@@ -100,7 +100,7 @@ p_pca <- ggplot(as.data.frame(pca.dat), aes(PC1, PC2)) +
        subtitle = "Each point is a sample; outliers sit far from the main cloud",
        x = paste0("PC1: ", pca.var.p[1], "%"),
        y = paste0("PC2: ", pca.var.p[2], "%"),
-       caption  = "Module 13 · WGCNA") +
+       caption  = "Module 14 · WGCNA") +
   theme_minimal()
 save_fig(file.path(OUT_DIR, "Mod13_C7_sample_pca.png"), p_pca, width = 7, height = 6, dpi = 300)
 
@@ -137,7 +137,7 @@ p_sft <- (a1 / a2) +
   plot_annotation(
     title    = "Soft-thresholding power selection — GSE152418 PBMCs",
     subtitle = "Smallest power crossing signed R² ≈ 0.8 with reasonable connectivity",
-    caption  = "Module 13 · WGCNA")
+    caption  = "Module 14 · WGCNA")
 save_fig(file.path(OUT_DIR, "Mod13_C10_soft_threshold.png"), p_sft, width = 7, height = 8, dpi = 300)
 
 # Step 5 — Build the network (beta = 18 for this dataset)
@@ -228,4 +228,4 @@ mm |>
   write_csv(file.path(OUT_DIR, "Mod13_C16_turquoise_hub_genes.csv"))
 
 cat("Wrote WGCNA soft-power, module assignments, and trait-correlation tables to", DATA_DIR, "\n")
-cat("Wrote Mod13 figures/tables to", OUT_DIR, "\n")
+cat("Wrote Mod14 figures/tables to", OUT_DIR, "\n")

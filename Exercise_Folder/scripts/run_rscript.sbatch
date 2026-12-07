@@ -24,6 +24,8 @@ set -euo pipefail
 SCRIPT=${1:?usage: run_rscript.sbatch <script.R>}
 
 module purge
-module load R/4.4.0 || true   # adjust to a module available on Talapas
+module load miniconda3/20260319
+conda activate scrnaseq-r-20261207   # see Tutorial 09/11: built from environment_r.yml
+export R_LIBS_USER=""                # keep any personal ~/R library out of the job
 
 Rscript "${SCRIPT}"

@@ -126,17 +126,17 @@ whether their own run worked.
 **Fix:** add short "you should see roughly N cells / K clusters / this UMAP shape"
 expectations at the key checkpoints (after QC, after clustering, after annotation).
 
-### M9 — Chapter 12 (Trajectory) is a structural/depth outlier
+### M9 — Chapter 13 (Trajectory) is a structural/depth outlier
 **Where:** the Trajectory chapter (reading).
 **Problem:** every other chapter has numbered sections, a worked example,
-equations, and "Common errors" / "Going further" boxes; Ch 12 has almost none.
-Trajectory is conceptually hard *and* the matching Tutorial 12 has the heaviest
+equations, and "Common errors" / "Going further" boxes; Ch 13 has almost none.
+Trajectory is conceptually hard *and* the matching Tutorial 13 has the heaviest
 dependencies — the thinnest reading sits under the hardest topic.
-**Fix:** bring Ch 12 up to the structural template of its neighbors.
+**Fix:** bring Ch 13 up to the structural template of its neighbors.
 
-### M10 — Laptop Tutorial 12 (Trajectory) is thin and unscaffolded under the
+### M10 — Laptop Tutorial 13 (Trajectory) is thin and unscaffolded under the
 heaviest dependencies
-**Where:** `Exercise_Folder/Tutorial_12_*`.
+**Where:** `Exercise_Folder/Tutorial_13_*`.
 **Problem:** heaviest install burden (Slingshot/Monocle3/scVelo/CytoTRACE family)
 with the least scaffolding and no fallback. High risk students simply can't run it.
 **Fix:** add a dependency/install preflight, a "if X won't install, do Y" fallback,
@@ -200,10 +200,10 @@ reference downloads (Azimuth/celldex) before the relevant session.
   steps are coffee-break long.
 - **S10 — Tut 03 manual labeling has no self-check.** Add a "your cluster→label
   table should look roughly like this" checkpoint.
-- **S11 — Add a data-flow / branch map.** Make explicit that Tut 04 and Tut 12 are
+- **S11 — Add a data-flow / branch map.** Make explicit that Tut 04 and Tut 13 are
   side-branches off the main ifnb spine, so students don't think they broke the
   through-line.
-- **S12 — Tut 13 has a known Seurat-v5 failure.** `SaveH5Seurat` fails on v5 and
+- **S12 — Tut 14 has a known Seurat-v5 failure.** `SaveH5Seurat` fails on v5 and
   `glue` is an undeclared dependency — fix the save path and declare `glue`.
 - **S13 — Make Think-about-it scaffolding consistent.** Some tutorials have rich
   prompts, others none; standardize.
@@ -234,8 +234,8 @@ reference downloads (Azimuth/celldex) before the relevant session.
 - **S19 — `N_PCS` differs (script 30 vs tutorial 15)** in dimred/clustering — will
   change results between the two "equivalent" paths. Align.
 - **S20 — Pin R version consistently and fail fast.** `Tutorial_Talapas_01` §6.3
-  uses `R/4.3.2`; `run_rscript.sbatch` uses `R/4.4.0`; the wrapper's
-  `module load R/4.4.0 || true` *swallows* a failed load. Pick one verified module
+  used `R/4.3.2`; `run_rscript.sbatch` used `R/4.4.0` (which does not exist on Talapas2); the wrapper's
+  `module load R/4.4.0 || true` *swallowed* a failed load. **RESOLVED 2026-12-07:** all run_*.sbatch scripts now use `module load miniconda3/20260319` + `conda activate scrnaseq-r-20261207` (see Module 11); the old advice to pick one verified R module
   string, use it everywhere, and drop `|| true` so failures surface at the real
   point.
 - **S21 — Cell Ranger onboarding fallback.** Add `module spider cellranger` as the

@@ -1,5 +1,5 @@
 ---
-title: "Chapter 16 — Spatial Transcriptomics"
+title: "Chapter 17 — Spatial Transcriptomics"
 author: "Single Cell RNA-seq Workshop"
 format:
   html:
@@ -18,10 +18,10 @@ editor: visual
 ---
 
 ::: callout-note
-**Where this chapter sits.** Companion to **[Lecture 16](../Lecture_Folder/Lecture_16_Spatial.html)** and **[Tutorial 16](../Exercise_Folder/Tutorial_16_Spatial_Transcriptomics.html)**. **Prerequisites:** [Chapter 1 — Preprocessing](Chapter_01_Preprocessing.html) (general QC), [Chapter 2 — DimReduction & Clustering](Chapter_02_DimReduction.html) (the geometry workflow generalizes).
+**Where this chapter sits.** Companion to **[Lecture 17](../Lecture_Folder/Lecture_17_Spatial.html)** and **[Tutorial 17](../Exercise_Folder/Tutorial_17_Spatial_Transcriptomics.html)**. **Prerequisites:** [Chapter 1 — Preprocessing](Chapter_01_Preprocessing.html) (general QC), [Chapter 2 — DimReduction & Clustering](Chapter_02_DimReduction.html) (the geometry workflow generalizes).
 :::
 
-## 16.1 What spatial buys us
+## 17.1 What spatial buys us
 
 scRNA-seq starts with **dissociation**: tissue → cell suspension. That gives each cell's transcriptome but loses everywhere it ever was in the tissue. For developmental biology, immunology, and disease microenvironments, position is the answer to half the questions:
 
@@ -32,7 +32,7 @@ scRNA-seq starts with **dissociation**: tissue → cell suspension. That gives e
 
 **Spatial transcriptomics** measures gene expression *while preserving the position*. The array-based approach that launched the modern field [@stahl2016spatial] became 10x Visium; the major platforms now differ in resolution (spot vs cell vs sub-cellular) and coverage (whole-transcriptome vs targeted panel). Several reviews map the rapidly expanding landscape [@rao2021exploring; @moses2022museum; @bressan2023dawn].
 
-## 16.2 The technology landscape
+## 17.2 The technology landscape
 
 Two axes define the spatial transcriptomics landscape: **resolution** (spot vs. single-cell vs. sub-cellular) and **coverage** (whole-transcriptome vs. targeted gene panel). Visium is high-coverage / low-resolution; Xenium and MERFISH are targeted / high-resolution. Match the platform to your hypothesis. @tbl-ch16-platforms summarizes the major current options.
 
@@ -47,7 +47,7 @@ Two axes define the spatial transcriptomics landscape: **resolution** (spot vs. 
 
 : Major spatial transcriptomics platforms by resolution and transcriptome coverage. Visium is the established whole-transcriptome entry point; imaging-based platforms (Xenium, MERFISH, CosMx) provide single-cell resolution at the cost of a targeted gene panel. {#tbl-ch16-platforms}
 
-## 16.3 What a Visium spot is — and isn't
+## 17.3 What a Visium spot is — and isn't
 
 A Visium spot is a **55 µm circle on the tissue surface** that captures the polyA-tailed mRNA from whatever happened to be under it. Depending on the tissue:
 
@@ -69,7 +69,7 @@ The 55 µm diameter of a Visium spot is larger than most mammalian cells (5–20
 
 The Seurat object produced by `Load10X_Spatial()` stores the Visium data differently from a standard scRNA-seq object. The `@images` slot holds a `VisiumV1` object containing four things: the **H&E histology image** (a downsampled JPEG from the Space Ranger output), the **per-spot tissue coordinates** (the pixel position of each spot's center in the image), the **scale factors** (ratios between the full-resolution, low-resolution, and high-resolution coordinate systems that Space Ranger uses), and a flag for which barcodes are "in tissue" (spots that landed on tissue vs. the background). `SpatialFeaturePlot()` uses all four components simultaneously: it places colored circles at the correct pixel coordinates, scales them to the spot size using the scale factors, and overlays them on the H&E image. If any component is missing or misaligned, the plot will either error or produce circles that float in the wrong positions relative to the tissue.
 
-## 16.4 The Visium workflow
+## 17.4 The Visium workflow
 
 The lab pipeline:
 
@@ -89,11 +89,11 @@ The bioinformatic pipeline:
 `SCTransform(brain, assay = "Spatial", verbose = FALSE)` runs the regularized negative-binomial regression on Visium counts. **Default behavior**: estimates per-gene overdispersion parameters (θ) by pooling information across genes, then extracts Pearson residuals as the normalized values. For Visium, the key difference from scRNA-seq is that the `assay` argument must be `"Spatial"` (not `"RNA"`). Visium spots have systematically wider count distributions than single cells because each spot aggregates multiple cells — `SCTransform` handles this by fitting per-spot size factors. A common warning, "iteration limit reached," is usually safe to ignore for Visium: it occurs when an outlier spot causes the NB regression to converge slowly, but the result is still usable. Unlike scRNA-seq, `SCTransform` for Visium also accounts for the spatial variation in sequencing depth that arises from tissue-section-edge effects, making it more robust than `LogNormalize` for spatial data.
 :::
 4. **Run PCA + clustering** as in scRNA — but expect clusters to recover **anatomical regions**, not single-cell-type populations.
-5. **Spatially variable features** with **Moran's I** — see §16.6.
+5. **Spatially variable features** with **Moran's I** — see §17.6.
 6. **Integrate** sections if you have multiple — same Harmony / anchor methods as scRNA, using the SCT integration path.
-7. **Deconvolute** to get cell-type fractions per spot (§16.7).
+7. **Deconvolute** to get cell-type fractions per spot (§17.7).
 
-## 16.5 Spatial QC — *always* plot metrics on the tissue
+## 17.5 Spatial QC — *always* plot metrics on the tissue
 
 For scRNA the QC distribution alone is informative. For spatial, you need both:
 
@@ -108,7 +108,7 @@ The latter catches:
 
 Filter spots by their distribution *with* this spatial context in mind. The right threshold for a brain section may exclude the white matter (which is biologically lower-signal) — check that the filtered region matches a real anatomical structure, not just a number.
 
-## 16.6 Spatially variable features and Moran's I
+## 17.6 Spatially variable features and Moran's I
 
 Some genes vary spot-to-spot **with spatial structure** — clear pattern on the tissue. Some vary spot-to-spot but spatially randomly. The first kind is what you want to study in a spatial dataset.
 
@@ -130,7 +130,7 @@ Compare to `FindVariableFeatures` (which finds variable-but-not-necessarily-spat
 `FindVariableFeatures()` (used in scRNA-seq) finds genes that vary substantially across spots/cells, but variation can be driven by technical noise, depth heterogeneity, or genuine biological heterogeneity unrelated to spatial position. `FindSpatiallyVariableFeatures()` adds a spatial criterion: the variation must be *autocorrelated in space*, meaning nearby spots tend to share similar values. A gene with high Moran's I has a spatial pattern — it is high in one region of the tissue and low in another. A gene with low Moran's I but high total variance is spatially random, which often indicates a technical artifact or a rare cell type distributed uniformly. The spatially variable gene list is the biologically richer starting point for anatomical marker discovery and spatial domain analysis.
 :::
 
-## 16.7 Cell-type deconvolution
+## 17.7 Cell-type deconvolution
 
 Each Visium spot is a mixture. Deconvolution decomposes each spot's transcriptome into estimated cell-type fractions, using a single-cell **reference** of the same tissue.
 
@@ -152,7 +152,7 @@ Tools differ in their statistical model and whether they incorporate spatial smo
 
 The output: per-spot, a probability vector over cell types. Plot each cell-type fraction as a `SpatialFeaturePlot`; you see the spatial distribution of each cell type as it's distributed across the tissue.
 
-## 16.8 Spatial-aware clustering — beyond standard SNN+Leiden
+## 17.8 Spatial-aware clustering — beyond standard SNN+Leiden
 
 Standard Seurat clustering treats spots as iid points in expression space. But adjacent spots are spatially correlated by construction — a clustering that ignores spatial layout misses that signal.
 
@@ -165,7 +165,7 @@ Modern spatial-aware clusterers:
 
 These produce smoother, more biologically interpretable spatial domains. Worth using for any "what are the regions of this tissue?" question.
 
-## 16.9 Common errors
+## 17.9 Common errors
 
 @tbl-ch16-errors collects the errors most commonly encountered in a Seurat Visium workflow, their causes, and the fix.
 
@@ -179,21 +179,21 @@ These produce smoother, more biologically interpretable spatial domains. Worth u
 
 : Common Visium / spatial transcriptomics errors, their underlying causes, and fixes. {#tbl-ch16-errors}
 
-## 16.10 Where this material is also discussed
+## 17.10 Where this material is also discussed
 
-- **Lecture:** [Lecture 16](../Lecture_Folder/Lecture_16_Spatial.html)
-- **Tutorial:** [Tutorial 16](../Exercise_Folder/Tutorial_16_Spatial_Transcriptomics.html)
+- **Lecture:** [Lecture 17](../Lecture_Folder/Lecture_17_Spatial.html)
+- **Tutorial:** [Tutorial 17](../Exercise_Folder/Tutorial_17_Spatial_Transcriptomics.html)
 - **scNotebooks Module 10** — parallel walkthrough on 10x Visium breast cancer
 
 ## 16.10b Additional design considerations
 
-**Cell–cell communication in space.** Standard CellChat (Chapter 14) asks which ligand–receptor pairs are co-expressed between clusters but ignores whether the sender and receiver cells are spatially adjacent. `LIANA+` (Python) extends the LIANA framework to spatial data by weighting predicted interactions by the physical proximity of spots, substantially reducing false positives from cell types that are co-expressed but never co-localized.
+**Cell–cell communication in space.** Standard CellChat (Chapter 15) asks which ligand–receptor pairs are co-expressed between clusters but ignores whether the sender and receiver cells are spatially adjacent. `LIANA+` (Python) extends the LIANA framework to spatial data by weighting predicted interactions by the physical proximity of spots, substantially reducing false positives from cell types that are co-expressed but never co-localized.
 
 **Image-aware normalization.** Standard `SCTransform` does not account for tissue-section-edge effects, where spots at the periphery of the section are only partially covered and therefore show systematically lower UMI counts. `STUtility` and its successor `semla` add a tissue-image-based normalization step that corrects for spatial gradients in coverage before downstream analysis — particularly useful for sections with irregular edges or tissue damage.
 
 **Spot-level `percent.mt` pattern.** In mouse brain, mitochondrial percentage typically varies systematically: it can be elevated at tissue edges (partial spots, damaged cells), and some cell types (neurons under stress) show higher baseline mitochondrial expression. Before filtering on `percent.mt`, plot it spatially; a ring of elevated signal around the section periphery is expected and does not warrant removing interior spots.
 
-## 16.11 Going further
+## 17.11 Going further
 
 For the technology and its history, start with the array-based method paper [@stahl2016spatial] and the review trilogy [@rao2021exploring; @moses2022museum; @bressan2023dawn]; MERFISH [@moffitt2018merfish] represents the imaging-based, single-cell-resolution branch. For analysis, the deconvolution tools the chapter recommends are RCTD [@cable2022rctd] and cell2location [@kleshchevnikov2022cell2location], and **squidpy** [@palla2022squidpy] is the scalable Python framework for spatial-neighborhood analysis; **BANKSY** ([Singhal *et al.* 2024](https://doi.org/10.1038/s41588-024-01664-3)) is a strong spatial-aware clusterer. The full curated list is on [Key Papers, Reviews & Benchmarks](../Key_Papers.html).
 

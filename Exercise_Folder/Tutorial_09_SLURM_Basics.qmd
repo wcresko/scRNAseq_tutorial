@@ -172,7 +172,7 @@ You ran `R --version` before `module load R` and got "command not found", but af
 
 <summary>Show answers</summary>
 
-On a shared cluster, many versions of many tools coexist, and different projects need different (sometimes conflicting) versions. Rather than putting everything on everyone's `PATH` at once — which would cause clashes — Talapas keeps software **modular**: nothing analysis-related is loaded by default, and you opt in to exactly what you need with `module load`. Because this happens **per shell**, a fresh terminal (or a new job) starts clean, so you must load your modules again. For reproducibility, pin the version — `module load R/4.4.1` rather than bare `R` — so you get the same R every time.
+On a shared cluster, many versions of many tools coexist, and different projects need different (sometimes conflicting) versions. Rather than putting everything on everyone's `PATH` at once — which would cause clashes — Talapas keeps software **modular**: nothing analysis-related is loaded by default, and you opt in to exactly what you need with `module load`. Because this happens **per shell**, a fresh terminal (or a new job) starts clean, so you must load your modules again. For reproducibility, pin the version — `module load R/4.4.2` rather than bare `R` — so you get the same R every time.
 
 </details>
 :::
@@ -524,7 +524,9 @@ set -euo pipefail
 
 # Load environment
 module purge
-module load R/4.3.2
+module load miniconda3/20260319
+conda activate scrnaseq-r-20261207   # built in 8.6 below
+export R_LIBS_USER=""
 
 # Run the pipeline
 cd /projects/<myPIRG>/<yourduckid>/scrnaseq
@@ -553,7 +555,7 @@ Note how `module purge` and `module load` happen *inside* the script --- modules
 #SBATCH --constraint=gpu-40gb
 
 module purge
-module load python/3.11
+module load python3/3.11.4
 source ~/envs/scvi/bin/activate
 
 python scripts/train_scvi.py
@@ -593,7 +595,30 @@ cat logs/hello_*.err      # stderr / R errors
 
 This is exactly how the rest of the Talapas track is run — every analysis step (the numbered pipeline scripts in [Tutorial 10 — the analysis pipeline](Tutorial_10_Talapas_Pipeline.html)) is an R script submitted through this wrapper.
 
-### 8.6 Example: run the whole `01`–`08` series in one job
+### 8.6 One-time setup — build the pipeline's environment
+
+The wrapper and the pipeline scripts don't `module load R` — Talapas's R modules don't carry Seurat, DESeq2, miloR, and the rest of the stack. Instead they activate a **conda environment**, built once from a recipe that ships with the repo:
+
+```{bash}
+#| eval: false
+# one-time, on a login node, from Exercise_Folder/scripts/
+module load miniconda3/20260319
+conda config --set channel_priority strict                 # first time only
+conda env create --solver=libmamba -f environment_r.yml    # ~15-30 min; ~8-10 GB
+conda activate scrnaseq-r-20261207
+
+# GitHub-only packages (not on any conda channel):
+Rscript -e 'remotes::install_github("satijalab/seurat-data")'
+Rscript -e 'remotes::install_github("satijalab/azimuth")'
+
+# pre-cache the data while you have internet (compute nodes may not):
+Rscript -e 'invisible(muscData::Kang18_8vs8())'
+Rscript -e 'SeuratData::InstallData("pbmcref")'
+```
+
+Every `run_*.sbatch` in `scripts/` then opens with the same three lines you saw in 8.3: `module load miniconda3/20260319`, `conda activate scrnaseq-r-20261207`, `export R_LIBS_USER=""`. That is all Modules 09–10 need. **[Tutorial 11](Tutorial_11_Environments.html)** is the full story — what environments are, the Python environment for the bonus modules, sharing one build across a workshop, and troubleshooting.
+
+### 8.7 Example: run the whole `01`–`08` series in one job
 
 When you want to reproduce the **entire core analysis** (Modules 01–08) end-to-end rather than one step at a time, the folder also ships [`run_core_pipeline.sbatch`](scripts/run_core_pipeline.sbatch). It runs the eight numbered scripts **in order** inside a single allocation — each step's `.rds`/`.csv` output is the next step's input:
 

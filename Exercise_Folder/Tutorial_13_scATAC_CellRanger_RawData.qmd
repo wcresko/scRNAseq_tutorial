@@ -1,6 +1,6 @@
 ---
-title: "Tutorial 12 — Raw scATAC-seq Processing with cellranger-atac (bonus, upstream)"
-subtitle: "BCL → FASTQ → fragments + peaks on a SLURM cluster — the raw-data step that feeds Module 15"
+title: "Tutorial 13 — Raw scATAC-seq Processing with cellranger-atac (bonus, upstream)"
+subtitle: "BCL → FASTQ → fragments + peaks on a SLURM cluster — the raw-data step that feeds Module 16"
 author: "Single Cell RNA-seq Workshop"
 format:
   html:
@@ -28,15 +28,15 @@ Every code chunk here is tagged with `#| eval: false`, so the published page sho
 
 
 ::: callout-important
-**This is a bonus *upstream* Talapas exercise, not a laptop tutorial.** It runs *before* the core scATAC analysis (Module 15) — it produces the fragments + peak matrix Module 15 consumes. `cellranger-atac` requires a \~30 GB ATAC reference, multi-GB FASTQs, and a multi-core machine with 64+ GB RAM. Do not try to run it on your laptop. Work through the laptop sequence (core tutorials 01–08) and the [RNA Cell Ranger tutorial](Tutorial_11_CellRanger_RawData.html) first, then come here when you have your own raw 10x scATAC FASTQs.
+**This is a bonus *upstream* Talapas exercise, not a laptop tutorial.** It runs *before* the core scATAC analysis (Module 16) — it produces the fragments + peak matrix Module 16 consumes. `cellranger-atac` requires a \~30 GB ATAC reference, multi-GB FASTQs, and a multi-core machine with 64+ GB RAM. Do not try to run it on your laptop. Work through the laptop sequence (core tutorials 01–08) and the [RNA Cell Ranger tutorial](Tutorial_12_CellRanger_RawData.html) first, then come here when you have your own raw 10x scATAC FASTQs.
 :::
 
 ## About this tutorial
 
-The scATAC-seq counterpart to the [RNA Cell Ranger tutorial](Tutorial_11_CellRanger_RawData.html). The 10x scATAC pipeline is conceptually parallel to Cell Ranger for RNA — same SLURM patterns, same FASTQ-naming rules, same reference-genome model — but the **outputs are different** (fragments, peaks, gene-activity scores) because chromatin accessibility is a different measurement than transcription.
+The scATAC-seq counterpart to the [RNA Cell Ranger tutorial](Tutorial_12_CellRanger_RawData.html). The 10x scATAC pipeline is conceptually parallel to Cell Ranger for RNA — same SLURM patterns, same FASTQ-naming rules, same reference-genome model — but the **outputs are different** (fragments, peaks, gene-activity scores) because chromatin accessibility is a different measurement than transcription.
 
 ::: callout-note
-**Companion lecture:** [Lecture 12 — Raw scATAC-seq with cellranger-atac](../Lecture_Folder/Lecture_12_scATAC_CellRanger.html) · **Companion reading:** [Chapter 12 — Raw scATAC-seq Processing](../Resources_Folder/Chapter_12_scATAC_CellRanger.html)
+**Companion lecture:** [Lecture 13 — Raw scATAC-seq with cellranger-atac](../Lecture_Folder/Lecture_13_scATAC_CellRanger.html) · **Companion reading:** [Chapter 13 — Raw scATAC-seq Processing](../Resources_Folder/Chapter_13_scATAC_CellRanger.html)
 :::
 
 You'll learn:
@@ -45,7 +45,7 @@ You'll learn:
 -   How to install `cellranger-atac` and the ATAC reference on Talapas
 -   How to write a SLURM batch script for one sample and a SLURM array for many
 -   How to inspect ATAC-specific QC: TSS enrichment, fragment size, fraction of fragments overlapping peaks
--   How to feed the outputs into **[Tutorial 15 — scATAC-seq with Signac](Tutorial_15_scATACseq_Signac.html)**
+-   How to feed the outputs into **[Tutorial 16 — scATAC-seq with Signac](Tutorial_16_scATACseq_Signac.html)**
 
 ## Why scATAC processing differs from RNA
 
@@ -63,7 +63,7 @@ The key file you'll see for the first time is **`fragments.tsv.gz`** — a sorte
 ## Step 1 — Install cellranger-atac on Talapas
 
 ```{bash}
-#| label: M12-cellranger_atac_10x_generate
+#| label: M13-cellranger_atac_10x_generate
 #| eval: false
 cd /projects/<PIRG>/<your-username>/software
 
@@ -77,8 +77,8 @@ which cellranger-atac
 cellranger-atac --version
 ```
 
-::: callout-tip
-On Talapas check `module avail cellranger-atac` first — the cluster may have a maintained module.
+::: callout-important
+Talapas2 has **no** `cellranger-atac` module (`module -t avail cellranger-atac` comes back empty), so the manual install below is required, not optional.
 :::
 
 ## Step 2 — Download the ATAC reference
@@ -86,7 +86,7 @@ On Talapas check `module avail cellranger-atac` first — the cluster may have a
 The ATAC reference is **separate** from the RNA reference because Cell Ranger ATAC indexes the whole genome (not just transcribed regions).
 
 ```{bash}
-#| label: M12-human_grch38_atac_reference
+#| label: M13-human_grch38_atac_reference
 #| eval: false
 cd /projects/<PIRG>/<your-username>/refs
 
@@ -99,12 +99,12 @@ tar -xzf refdata-cellranger-arc-GRCh38-2024-A.tar.gz
 Note the reference is `refdata-cellranger-arc-GRCh38-2024-A`, **not** the RNA `refdata-gex-GRCh38-2024-A`. They are different builds — different STAR index, different annotations, different motif file. **Do not pass an RNA reference to cellranger-atac**, even though both have a `fasta/` and `genes/` subdirectory.
 :::
 
-If your downstream Signac analysis needs the **older hg19** annotation (because [Module 15](Tutorial_15_scATACseq_Signac.html) uses `EnsDb.Hsapiens.v75`), use the corresponding hg19 reference:
+If your downstream Signac analysis needs the **older hg19** annotation (because [Module 16](Tutorial_16_scATACseq_Signac.html) uses `EnsDb.Hsapiens.v75`), use the corresponding hg19 reference:
 
 ```{bash}
-#| label: M12-matching_module_15_s
+#| label: M13-matching_module_15_s
 #| eval: false
-# For matching Module 15's hg19 / EnsDb.Hsapiens.v75:
+# For matching Module 16's hg19 / EnsDb.Hsapiens.v75:
 wget https://cf.10xgenomics.com/supp/cell-atac/refdata-cellranger-atac-GRCh37-1.2.0.tar.gz
 ```
 
@@ -113,7 +113,7 @@ wget https://cf.10xgenomics.com/supp/cell-atac/refdata-cellranger-atac-GRCh37-1.
 10x's PBMC 5k v1 ATAC dataset is the workshop default downstream. The 1k version is smaller for first runs:
 
 ```{bash}
-#| label: M12-pbmc_1k_v1_atac
+#| label: M13-pbmc_1k_v1_atac
 #| eval: false
 cd /projects/<PIRG>/<your-username>/test_data
 
@@ -127,7 +127,7 @@ tar -xf atac_pbmc_1k_v1_fastqs.tar
 Create `run_cellranger_atac_count.sbatch`:
 
 ```{bash}
-#| label: M12-bin_bash
+#| label: M13-bin_bash
 #| eval: false
 #!/bin/bash
 #SBATCH --job-name=cratac_pbmc1k
@@ -158,7 +158,7 @@ cellranger-atac count \
 Submit:
 
 ```{bash}
-#| label: M12-mkdir_p_logs
+#| label: M13-mkdir_p_logs
 #| eval: false
 mkdir -p logs
 sbatch run_cellranger_atac_count.sbatch
@@ -179,7 +179,7 @@ scATAC processing has to: (a) align fragments to the **whole genome** (not the t
 ## Step 5 — Inspect the output
 
 ```{bash}
-#| label: M12-web_summary_html
+#| label: M13-web_summary_html
 #| eval: false
 cd /projects/<PIRG>/<your-username>/cellranger_atac_runs/atac_pbmc_1k_v1/outs
 ls -la
@@ -208,12 +208,12 @@ ATAC-specific metrics worth scrutinizing in `web_summary.html`:
 | Fraction fragments in blacklist | \> 0.05 → repetitive-region artefacts |
 | Fraction fragments in nucleosome-free | \< 0.3 → tn5 over-tagmentation |
 
-## Step 6 — Hand off to Signac (Module 15)
+## Step 6 — Hand off to Signac (Module 16)
 
-The four files Module 15 expects are exactly what `cellranger-atac` produces. Copy them to your local `data/` directory:
+The four files Module 16 expects are exactly what `cellranger-atac` produces. Copy them to your local `data/` directory:
 
 ```{bash}
-#| label: M12-local
+#| label: M13-local
 #| eval: false
 # From local:
 SRC=<username>@login.talapas.uoregon.edu:/projects/<PIRG>/<your-username>/cellranger_atac_runs/atac_pbmc_1k_v1/outs
@@ -224,14 +224,14 @@ scp $SRC/fragments.tsv.gz             ~/Documents/scrnaseq_workshop/data/
 scp $SRC/fragments.tsv.gz.tbi         ~/Documents/scrnaseq_workshop/data/
 ```
 
-Then [Module 15](Tutorial_15_scATACseq_Signac.html) loads them with `Read10X_h5()` + `CreateChromatinAssay()`.
+Then [Module 16](Tutorial_16_scATACseq_Signac.html) loads them with `Read10X_h5()` + `CreateChromatinAssay()`.
 
 ## Step 7 — Scale to many samples (SLURM array)
 
 Same pattern as the RNA tutorial — one row in `samples.txt` per sample, then a SLURM array:
 
 ```{bash}
-#| label: M12-bin_bash_2
+#| label: M13-bin_bash_2
 #| eval: false
 #!/bin/bash
 #SBATCH --job-name=cratac_array
@@ -275,7 +275,7 @@ If your library is a 10x **Multiome** (joint RNA + ATAC from the same cells), us
 ## See also
 
 -   [scNotebooks Module 03](https://integrativebioinformatics.github.io/scNotebooks/modules/en/module03/module03.html) — RNA-side parallel walkthrough
--   [scNotebooks Module 11](https://integrativebioinformatics.github.io/scNotebooks/modules/en/module11/module11.html) — ArchR scATAC analysis (alternative to our Signac-based Module 15)
--   [Tutorial 11 — Raw RNA Cell Ranger](Tutorial_11_CellRanger_RawData.html) — the RNA companion
--   [Tutorial 15 — scATAC-seq with Signac](Tutorial_15_scATACseq_Signac.html) — the downstream R analysis
+-   [scNotebooks Module 12](https://integrativebioinformatics.github.io/scNotebooks/modules/en/module11/module11.html) — ArchR scATAC analysis (alternative to our Signac-based Module 16)
+-   [Tutorial 12 — Raw RNA Cell Ranger](Tutorial_12_CellRanger_RawData.html) — the RNA companion
+-   [Tutorial 16 — scATAC-seq with Signac](Tutorial_16_scATACseq_Signac.html) — the downstream R analysis
 -   [10x Cell Ranger ATAC documentation](https://www.10xgenomics.com/support/software/cell-ranger-atac/latest)

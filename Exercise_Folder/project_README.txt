@@ -78,8 +78,8 @@ TOGETHER IN scripts/. If they are scattered across different folders, a later
 tutorial won't find the file an earlier one saved and you'll see an error like
 "cannot open the connection".
 
-The bonus modules that use their own downloaded datasets (Module 13 WGCNA,
-Module 15 scATAC) also read those files from data/ — the tutorial gives you the
+The bonus modules that use their own downloaded datasets (Module 14 WGCNA,
+Module 16 scATAC) also read those files from data/ — the tutorial gives you the
 download command; run it so the files land in your project's data/ folder.
 
 

@@ -162,7 +162,7 @@ Because both panes operate on the same filesystem, there is no copy-step between
 # -- In the integrated terminal (on the login node) --
 
 # 1. Load R (must be done each session — modules do not persist)
-module load R/4.4.1
+module load R/4.4.2
 
 # 2. Quick smoke-test on the login node (small input only)
 Rscript scripts/01_qc_preprocessing.R
@@ -240,7 +240,7 @@ Talapas uses [Lmod](https://lmod.readthedocs.io/) to manage centrally installed 
 module spider blast        # search for software by name
 module spider R            # find available versions
 module avail               # list modules loadable right now
-module load R/4.4.1        # load a specific version
+module load R/4.4.2        # load a specific version
 module load samtools       # load a module (default version)
 module list                # show currently loaded modules
 module unload samtools     # unload a module
@@ -253,7 +253,7 @@ module purge               # unload everything; reset to defaults
 -   In batch scripts, always load modules **after** the `#SBATCH` directives.
 -   Use `module spider` to find available versions.
 -   `module purge` resets your environment to defaults.
--   Specify version numbers for reproducibility (e.g., `R/4.4.1`, not just `R`).
+-   Specify version numbers for reproducibility (e.g., `R/4.4.2`, not just `R`).
 :::
 :::
 
@@ -317,8 +317,8 @@ Then open <http://localhost:8787> and log in as `rstudio` / `workshop`.
 srun --account=<myPIRG> --partition=interactive --time=2:00:00 \
      --mem=16G --pty bash
 
-# pull the image (one-time)
-module load apptainer
+# pull the image (one-time). apptainer needs no module on Talapas2;
+# `which apptainer` should find it (ask RACS if not)
 apptainer pull docker://ghcr.io/wcresko/scrnaseq_tutorial:latest
 
 # run an interactive R session inside the container
@@ -335,26 +335,20 @@ apptainer exec /path/to/scrnaseq_tutorial_latest.sif Rscript scripts/01_qc_prepr
 The image is rebuilt nightly from the project's `Dockerfile` against the latest Bioconductor release; check the [GitHub releases](https://github.com/wcresko/scrnaseq_tutorial/releases) page for the SHA of the version used in a given workshop session.
 :::
 
-### Layer 3 — Talapas modules (no container)
+### Layer 3 — Conda environments on Talapas (the workshop standard)
 
-If you would rather use Talapas's centrally installed software, the modules used by the workshop are:
+What the workshop actually uses on Talapas is neither the container nor bare modules: it is a **conda environment**, built once from a recipe that ships with the repo (`Exercise_Folder/scripts/environment_r.yml`), using the conda that RACS provides as a module:
 
 ``` bash
 module purge
-module load R/4.4.1            # the R version the workshop standardizes on
-module load gcc/13.2.0         # for source builds
-module load hdf5/1.14.2        # for HDF5 files (used by some Bioconductor pkgs)
-module load apptainer          # only if you'll use the container layer
+module load miniconda3/20260319
+conda env create --solver=libmamba -f environment_r.yml    # one-time build
+conda activate scrnaseq-r-20261207
 ```
 
-Add these to your `~/.bash_profile` or load them in every job script. For a per-user R library that survives upgrades:
+The environment supplies R itself **and** every package the pipeline loads — plus the compilers and HDF5 libraries that packages compile against — so no separate `R`, `gcc`, or `hdf5` modules are needed, and the stack is identical in your terminal, in `srun` sessions, and inside batch jobs. One caution inherited from the module-R era: if you ever created a personal R library (e.g. `~/R` or `~/Rlibs`), keep it from shadowing the environment by putting `export R_LIBS_USER=""` in job scripts. **[Chapter 11](Chapter_11_Environments.html)** treats environments in full — recipes and channels, the separate Python environment, sharing one build across a group, and the exports that back a methods section.
 
-``` bash
-mkdir -p $HOME/Rlibs
-echo 'R_LIBS_USER=$HOME/Rlibs' >> $HOME/.Renviron
-```
-
-Then `install.packages()` and `BiocManager::install()` will write into `$HOME/Rlibs` instead of the system library.
+(If you specifically want Talapas's own R instead — say, to match a collaborator's module-based setup — `module load R/4.4.2` works, but you then install every package yourself into a personal library and give up the recipe's reproducibility. The workshop does not use this route.)
 
 ### Which layer should I use?
 
@@ -362,7 +356,7 @@ Then `install.packages()` and `BiocManager::install()` will write into `$HOME/Rl
 |-----------------------------------------|----------------------------------------------------------------------|
 | "Match the slides exactly on my laptop" | `renv::restore()` (Layer 1)                                          |
 | "Skip installing anything"              | Docker image (Layer 2)                                              |
-| "Run the tutorials on Talapas"          | Apptainer + `renv::restore()` (Layers 2 + 1), or `module load` (Layer 3) |
+| "Run the tutorials on Talapas"          | Conda environment (Layer 3 — the workshop standard; see [Chapter 11](Chapter_11_Environments.html)) |
 
 The files that implement this pattern in a fully reproducible project are an `renv.lock` (Layer 1), a `Dockerfile` (Layer 2), and a CI workflow such as `.github/workflows/build-image.yml` that rebuilds the image on a schedule. For the data these environments are built around, see [Datasets](../Datasets.html).
 
@@ -484,7 +478,7 @@ A batch script is an ordinary shell script with a header of `#SBATCH` directives
 #SBATCH --mem=64G
 
 module purge
-module load R/4.4.1
+module load R/4.4.2
 Rscript scripts/01_qc_preprocessing.R
 ```
 
@@ -506,7 +500,7 @@ The most useful `#SBATCH` flags map directly onto the resource contract:
 
 A related pair of flags controls behavior near maintenance windows: `--time-min=<HH:MM:SS>` tells SLURM the minimum time your job actually needs, allowing it to start the job in a shorter gap even if it cannot guarantee the full `--time`. This is the recommended fix for jobs sitting in the queue with reason `ReqNodeNotAvail, Reserved for maintenance`.
 
-One additional point on environment setup: every batch script should include `set -euo pipefail` as the first non-comment command. This trio of shell options makes the script exit immediately if any command fails (`-e`), treats unset variables as errors (`-u`), and propagates errors through pipes (`-o pipefail`). Without it, a script can silently continue past a failed step — writing a corrupt output, loading the wrong module, or producing nothing at all — with no indication anything went wrong until a confusing downstream error surfaces. For example: if `module load R/4.4.1` silently fails because the module name changed, and `set -euo pipefail` is absent, the script proceeds to run `Rscript ...` with no R loaded, producing a mysterious "command not found" or, worse, using a system R that has none of your packages. With `set -euo pipefail`, the failed `module load` terminates the script immediately and the `.err` log shows exactly where it stopped.
+One additional point on environment setup: every batch script should include `set -euo pipefail` as the first non-comment command. This trio of shell options makes the script exit immediately if any command fails (`-e`), treats unset variables as errors (`-u`), and propagates errors through pipes (`-o pipefail`). Without it, a script can silently continue past a failed step — writing a corrupt output, loading the wrong module, or producing nothing at all — with no indication anything went wrong until a confusing downstream error surfaces. For example: if `module load R/4.4.2` silently fails because the module name changed, and `set -euo pipefail` is absent, the script proceeds to run `Rscript ...` with no R loaded, producing a mysterious "command not found" or, worse, using a system R that has none of your packages. With `set -euo pipefail`, the failed `module load` terminates the script immediately and the `.err` log shows exactly where it stopped.
 
 @tbl-ch09-sbatch-directives summarizes the most-used `#SBATCH` directives in a quick-reference form.
 

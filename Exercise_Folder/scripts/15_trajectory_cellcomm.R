@@ -1,11 +1,11 @@
 #!/usr/bin/env Rscript
-# Talapas analysis pipeline 14 — parallels laptop Tutorial 14 (Trajectory & Cell-Cell Comm).
-# RNA velocity (scVelo) is Python — see the companion script 14_rna_velocity_scvelo.py.
-# Learning notebook: Exercise_Folder/Tutorial_14_Trajectory_CellCommunication.qmd
+# Talapas analysis pipeline 14 — parallels laptop Tutorial 15 (Trajectory & Cell-Cell Comm).
+# RNA velocity (scVelo) is Python — see the companion script 15_rna_velocity_scvelo.py.
+# Learning notebook: Exercise_Folder/Tutorial_15_Trajectory_CellCommunication.qmd
 # Runs on the annotated ifnb object (the same dataset as the laptop notebook).
-# Run:  sbatch --job-name=traj --mem=64G run_rscript.sbatch 14_trajectory_cellcomm.R
+# Run:  sbatch --job-name=traj --mem=64G run_rscript.sbatch 15_trajectory_cellcomm.R
 # In:   ../data/ifnb_annotated.rds   Out: ../data/ifnb_slingshot_pseudotime.csv
-# Figures/tables: ../output/Mod14/Mod14_*  (Tutorial_14 has no executable chunks, so
+# Figures/tables: ../output/Mod15/Mod14_*  (Tutorial_14 has no executable chunks, so
 # there are no canonical ModN_C{k}_ filenames to mirror — Mod14_<name> is used here.)
 
 suppressPackageStartupMessages({
@@ -14,7 +14,7 @@ suppressPackageStartupMessages({
 })
 set.seed(2026)
 DATA_DIR <- Sys.getenv("DATA_DIR", "../data")
-OUT_DIR <- Sys.getenv("OUT_DIR", "../output/Mod14") # figures/tables for this module
+OUT_DIR <- Sys.getenv("OUT_DIR", "../output/Mod15") # figures/tables for this module
 dir.create(DATA_DIR, showWarnings = FALSE, recursive = TRUE)   # pipeline hand-off objects (.rds/.csv)
 dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 message("[dirs] data -> ", normalizePath(DATA_DIR), "  |  figures/tables -> ", normalizePath(OUT_DIR))
@@ -55,9 +55,9 @@ save_base_fig(file.path(OUT_DIR, "Mod14_slingshot_umap_lineages.png"), width = 8
 })
 
 cat("Wrote Slingshot pseudotime for", ncol(sce), "cells (root =", root, ")\n")
-cat("Wrote Mod14 figures/tables to", OUT_DIR, "\n")
+cat("Wrote Mod15 figures/tables to", OUT_DIR, "\n")
 
-# Part B — RNA velocity (scVelo) is Python; run 14_rna_velocity_scvelo.py (needs spliced/unspliced layers).
+# Part B — RNA velocity (scVelo) is Python; run 15_rna_velocity_scvelo.py (needs spliced/unspliced layers).
 
 # Part C — Cell-cell communication with CellChat (uncomment once CellChat is installed):
 # library(CellChat)

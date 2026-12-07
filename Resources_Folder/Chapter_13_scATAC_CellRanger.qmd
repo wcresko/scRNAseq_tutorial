@@ -1,5 +1,5 @@
 ---
-title: "Chapter 12 — Raw scATAC-seq Processing"
+title: "Chapter 13 — Raw scATAC-seq Processing"
 author: "Single Cell RNA-seq Workshop"
 format:
   html:
@@ -18,10 +18,10 @@ editor: visual
 ---
 
 ::: callout-note
-**Where this chapter sits.** Companion to **[Lecture 12](../Lecture_Folder/Lecture_12_scATAC_CellRanger.html)** and **[Tutorial 12](../Exercise_Folder/Tutorial_12_scATAC_CellRanger_RawData.html)**. Like its RNA sibling ([Chapter 11](Chapter_11_CellRanger.html)), this is a **bonus *upstream* module**: it runs *before* the core scATAC analysis, producing the inputs that step consumes. The chromatin pipeline is structurally parallel to the RNA one — same cluster patterns, same FASTQ-naming rules, same reference-genome model — but the *outputs are different*, because chromatin accessibility is a different measurement than transcription. The hand-off target here is **[Chapter 15](Chapter_15_ATAC.html)** (the Signac analysis), not the RNA QC chapter. Read [Chapter 11](Chapter_11_CellRanger.html) first; this chapter assumes you already understand the BCL → FASTQ → matrix chain and only highlights what changes for ATAC.
+**Where this chapter sits.** Companion to **[Lecture 13](../Lecture_Folder/Lecture_13_scATAC_CellRanger.html)** and **[Tutorial 13](../Exercise_Folder/Tutorial_13_scATAC_CellRanger_RawData.html)**. Like its RNA sibling ([Chapter 12](Chapter_12_CellRanger.html)), this is a **bonus *upstream* module**: it runs *before* the core scATAC analysis, producing the inputs that step consumes. The chromatin pipeline is structurally parallel to the RNA one — same cluster patterns, same FASTQ-naming rules, same reference-genome model — but the *outputs are different*, because chromatin accessibility is a different measurement than transcription. The hand-off target here is **[Chapter 16](Chapter_16_ATAC.html)** (the Signac analysis), not the RNA QC chapter. Read [Chapter 12](Chapter_12_CellRanger.html) first; this chapter assumes you already understand the BCL → FASTQ → matrix chain and only highlights what changes for ATAC.
 :::
 
-## 12.1 What scATAC measures, and why processing differs
+## 13.1 What scATAC measures, and why processing differs
 
 Single-cell RNA-seq measures **transcription**: it captures polyadenylated mRNA and counts molecules (UMIs) per gene. Single-cell ATAC-seq measures **chromatin accessibility**: a hyperactive Tn5 transposase cuts DNA preferentially where the chromatin is open, and the assay captures and sequences those cut fragments [@buenrostro2013atacseq]. The per-cell readout is not "how many copies of gene X" but "how many fragments fell in open region Y" — a direct readout of the regulatory, rather than the expressed, state of the cell [@klemm2019chromatin].
 
@@ -40,15 +40,15 @@ Because the underlying measurement differs, the raw-processing pipeline diverges
 
 : Side-by-side comparison of scRNA-seq and scATAC-seq raw-processing steps. The SLURM submission patterns, FASTQ-naming rules, and reference-storage discipline are identical; the outputs and QC metrics differ because the biological measurement is different. {#tbl-ch12-comparison}
 
-Reading @tbl-ch12-comparison column by column clarifies which aspects of the RNA workflow transfer directly and which require a mental model update. The "per-cell unit" row is the most important: everything downstream in the analysis — QC thresholds, normalization, dimensionality reduction, differential testing — is calibrated to fragments-in-peaks rather than UMI-per-gene, which is why a separate set of QC metrics and an entirely different analysis tool (Signac or ArchR) is needed. The "reference" row explains why a different reference bundle is used (§12.4): the whole genome must be indexed because fragments can fall anywhere, including intergenic regions and distal enhancers that are not annotated in a gene-centric transcriptome reference.
+Reading @tbl-ch12-comparison column by column clarifies which aspects of the RNA workflow transfer directly and which require a mental model update. The "per-cell unit" row is the most important: everything downstream in the analysis — QC thresholds, normalization, dimensionality reduction, differential testing — is calibrated to fragments-in-peaks rather than UMI-per-gene, which is why a separate set of QC metrics and an entirely different analysis tool (Signac or ArchR) is needed. The "reference" row explains why a different reference bundle is used (§13.4): the whole genome must be indexed because fragments can fall anywhere, including intergenic regions and distal enhancers that are not annotated in a gene-centric transcriptome reference.
 
-The tool that does the work is `cellranger-atac` (distinct from `cellranger`), and its main subcommand is again `count`. The SLURM patterns, the strict FASTQ naming, and the "reference lives in shared storage, not home" discipline are all identical to Chapter 11 — so this chapter spends its time on what is genuinely new.
+The tool that does the work is `cellranger-atac` (distinct from `cellranger`), and its main subcommand is again `count`. The SLURM patterns, the strict FASTQ naming, and the "reference lives in shared storage, not home" discipline are all identical to Chapter 12 — so this chapter spends its time on what is genuinely new.
 
 ::: {.callout-note .key-concept title="🔑 Key concept — ATAC fragments vs reads, and what the fragments file encodes"}
 In scRNA-seq, the fundamental unit of measurement is a UMI — a unique molecular identifier that collapses PCR duplicates of the same original mRNA molecule into a single count. In scATAC-seq, the fundamental unit is a **fragment** — a DNA segment flanked by two Tn5 insertion sites. Because Tn5 inserts in pairs at adjacent positions on the same DNA molecule, each fragment is defined by its two genomic endpoints (chromosome, start, end). The `fragments.tsv.gz` file stores these endpoint pairs, one per row, with the cell barcode and a duplicate count (how many times that exact fragment was sequenced, as a quality proxy). This is qualitatively different from a UMI: a fragment encodes *two* genomic positions and therefore a physical span of DNA. The fragment length itself carries biological information — fragments below ~150 bp are nucleosome-free (the Tn5 cut between two nucleosomes in open, accessible chromatin), while ~200 bp fragments span one nucleosome and ~400 bp fragments span two. The nucleosome-signal metric in the QC report is derived from the distribution of these lengths, making fragment length an intrinsic quality indicator that has no RNA analogue.
 :::
 
-## 12.2 From open chromatin to fragments
+## 13.2 From open chromatin to fragments
 
 It helps to follow a single molecule through the assay. In an open region of chromatin, the Tn5 enzyme inserts and cuts the DNA at two nearby positions, excising a fragment and tagging both ends with known adapter sequences. Inside a droplet, that fragment is barcoded with the cell's barcode and amplified. After sequencing, paired-end reads tell you the two genomic coordinates the enzyme cut at — the fragment's start and end.
 
@@ -56,7 +56,7 @@ The central output of `cellranger-atac count` is therefore the **fragments file*
 
 Because the readout is positional, there is no fixed feature set analogous to a gene list. That is where peak calling comes in.
 
-## 12.3 Peak calling: defining the features
+## 13.3 Peak calling: defining the features
 
 In RNA, the features are given to you: genes come from the annotation. In ATAC, the features must be *discovered* from the data, because the interesting units are the open regions, and where those fall depends on the cells you sequenced. `cellranger-atac count` therefore performs **de novo peak calling**: it pools fragments across all barcodes, finds genomic intervals where fragments pile up far above background (a MACS-style algorithm [@zhang2008macs]), and declares those intervals **peaks**. Each peak becomes a feature, and the experiment is summarized as a peaks-by-barcodes count matrix.
 
@@ -68,7 +68,7 @@ A consequence worth noting: because peaks are dataset-specific, two experiments 
 In scRNA-seq, the feature space is defined by the reference annotation before the experiment begins — every sample processed against the same reference has exactly the same gene list. In scATAC-seq, the features (peaks) are derived *from the data itself*: `cellranger-atac` calls peaks by identifying genomic intervals where the aggregate fragment pileup across all cells exceeds background. This means that two scATAC experiments processed independently will have different numbers of peaks at different genomic coordinates, even if they profiled the same cell types. This has a concrete practical implication: when integrating multiple scATAC datasets for a joint analysis, you cannot simply merge the count matrices — the feature axes do not align. The correct approach is to pool the fragment files (or re-run peak calling on the pooled data), define a single merged peak set, and then re-count fragments-per-peak-per-barcode against that unified set for every sample. Signac's `CallPeaks()` and `FeatureMatrix()` functions automate this pattern (see §12.7b).
 :::
 
-## 12.4 The ATAC reference: arc vs gex vs atac
+## 13.4 The ATAC reference: arc vs gex vs atac
 
 The reference for `cellranger-atac` is **not** the RNA reference, and confusing them is the most common failure mode. The RNA reference (`refdata-gex-...`) is built around the transcriptome; the ATAC reference indexes the whole genome and ships with motif annotations the RNA build lacks. They even share `fasta/` and `genes/` subdirectories, which makes the wrong one look superficially plausible — but the indexes and annotations differ, and a wrong-reference run usually fails to start with a cryptic error rather than a clear one.
 
@@ -78,7 +78,7 @@ The three reference names you will encounter are collected in @tbl-ch12-referenc
 |---|---|---|---|
 | `refdata-gex-GRCh38-2024-A` | `cellranger` (RNA only) | hg38 | scRNA-seq only — **never** pass to `cellranger-atac` |
 | `refdata-cellranger-arc-GRCh38-2020-A-2.0.0` | `cellranger-atac`, `cellranger-arc` | hg38 | New scATAC-seq and multiome work; recommended default |
-| `refdata-cellranger-atac-GRCh37-1.2.0` | `cellranger-atac` (legacy) | hg19 | Only when downstream annotation is pinned to hg19 (e.g. Chapter 15's `EnsDb.Hsapiens.v75`) |
+| `refdata-cellranger-atac-GRCh37-1.2.0` | `cellranger-atac` (legacy) | hg19 | Only when downstream annotation is pinned to hg19 (e.g. Chapter 16's `EnsDb.Hsapiens.v75`) |
 
 : Cell Ranger reference bundles for human ATAC and multiome experiments. The arc bundle is the recommended choice for all new work; the GEX bundle cannot be used with `cellranger-atac` even though its subdirectory structure looks similar. {#tbl-ch12-references}
 
@@ -90,13 +90,13 @@ wget https://cf.10xgenomics.com/supp/cell-atac/refdata-cellranger-arc-GRCh38-202
 tar -xzf refdata-cellranger-arc-GRCh38-2020-A-2.0.0.tar.gz
 ```
 
-The same storage discipline as Chapter 11 applies: the reference is large, belongs in shared project space, and may already exist as a cluster module — check `module avail cellranger-atac` before downloading.
+The same storage discipline as Chapter 12 applies: the reference is large, belongs in shared project space, and may already exist as a cluster module — check `module avail cellranger-atac` before downloading.
 
-## 12.5 Cell calling without UMIs
+## 13.5 Cell calling without UMIs
 
 ATAC has no UMIs, so the RNA cell-calling logic does not transfer directly. Instead, `cellranger-atac` distinguishes cells from empty droplets using a **signal-versus-background** model built on ATAC-specific evidence: a real cell shows many fragments *and* those fragments are enriched at biologically expected places (transcription start sites) rather than scattered as noise. A barcode with a modest fragment count but strong TSS enrichment is a cell; a barcode with a similar fragment count but flat, background-like signal is an empty droplet contaminated with ambient DNA. This is conceptually parallel to the EmptyDrops idea — judge the *profile*, not just the *count* — adapted to chromatin data.
 
-## 12.6 ATAC-specific QC
+## 13.6 ATAC-specific QC
 
 The `web_summary.html` for an ATAC run looks similar to the RNA one but its key numbers are different, and they are worth understanding rather than just thresholding. @tbl-ch12-qcmetrics summarizes the six metrics that matter most.
 
@@ -125,11 +125,11 @@ Three of these deserve a sentence of intuition:
 
 ## 12.6b Reading the output: ATAC `web_summary.html` and `summary.csv`
 
-When `cellranger-atac count` finishes, open `web_summary.html` first — before loading any files into R. The ATAC summary page looks similar to the RNA one but its numbers mean different things. `summary.csv` (note: ATAC uses `summary.csv` rather than RNA's `metrics_summary.csv`) has the same numbers in a machine-readable form. The six metrics worth checking immediately are listed in §12.6; in the ATAC summary page they appear under "Cells" and "Sequencing" sections. A TSS enrichment below 4 or a fraction of fragments in peaks below 0.4 are the clearest flags that something went wrong at the library or reference level — fix those upstream before proceeding to Signac, because no amount of downstream filtering recovers a library with fundamentally low signal.
+When `cellranger-atac count` finishes, open `web_summary.html` first — before loading any files into R. The ATAC summary page looks similar to the RNA one but its numbers mean different things. `summary.csv` (note: ATAC uses `summary.csv` rather than RNA's `metrics_summary.csv`) has the same numbers in a machine-readable form. The six metrics worth checking immediately are listed in §13.6; in the ATAC summary page they appear under "Cells" and "Sequencing" sections. A TSS enrichment below 4 or a fraction of fragments in peaks below 0.4 are the clearest flags that something went wrong at the library or reference level — fix those upstream before proceeding to Signac, because no amount of downstream filtering recovers a library with fundamentally low signal.
 
-## 12.7 The hand-off to Signac
+## 13.7 The hand-off to Signac
 
-What `cellranger-atac count` writes is exactly what the downstream Signac analysis (Chapter 15) expects — no reformatting required. @tbl-ch12-outputs lists the files from `outs/` that matter for downstream analysis.
+What `cellranger-atac count` writes is exactly what the downstream Signac analysis (Chapter 16) expects — no reformatting required. @tbl-ch12-outputs lists the files from `outs/` that matter for downstream analysis.
 
 | File | Contents | When you need it |
 |---|---|---|
@@ -158,7 +158,7 @@ Signac [@stuart2021signac] loads the matrix with `Read10X_h5()` and builds a `Ch
 library(Signac)
 counts <- Read10X_h5("data/filtered_peak_bc_matrix.h5")
 chrom  <- CreateChromatinAssay(counts, fragments = "data/fragments.tsv.gz")
-# … continue at Chapter 15 (Signac QC and analysis)
+# … continue at Chapter 16 (Signac QC and analysis)
 ```
 
 The single most common transit error is losing the `.tbi` index. `fragments.tsv.gz` and `fragments.tsv.gz.tbi` must always travel together; with the index missing, Signac cannot perform the region queries it depends on.
@@ -179,7 +179,7 @@ The peak set produced by `cellranger-atac count` is called on the aggregate of a
 **Default within `cellranger-atac`: internal MACS2-style parameters, not user-adjustable directly.** When re-calling peaks per cluster in Signac (`CallPeaks()`, which drives MACS3 or the legacy MACS2 binary), the most important parameter is the q-value cutoff (`-q 0.05` by default in Signac). Lowering the q-value (more stringent) produces fewer, higher-confidence peaks and a sparser count matrix. Raising it (less stringent) produces more peaks but increases false-positive open regions, particularly in low-depth samples. For motif enrichment and differential accessibility analyses, a more conservative peak set (lower q-value) is generally preferable. The `--min-length` parameter in MACS (default 200 bp) sets the minimum peak width; peaks shorter than this are merged or discarded, which affects how well the peak set captures narrow nucleosome-free regions.
 :::
 
-## 12.8 Pitfalls and the multiome note
+## 13.8 Pitfalls and the multiome note
 
 Most of the RNA-side pitfalls recur — keep the FASTQ naming intact, do not mix chemistries (here, v1 versus v1.1 Next GEM, which use different barcode conventions), and watch for OOM kills in the memory-hungry peak-calling step. The two ATAC-specific traps to remember are the **wrong reference** (gex instead of arc, the number-one cause of a failed start) and the **lost `.tbi`**, which fails downstream rather than at processing time and is therefore easy to misdiagnose.
 
@@ -187,12 +187,12 @@ The lost `.tbi` deserves specific emphasis. When you transfer files from Talapas
 
 Finally, a note on **multiome**. If your library is a 10x Multiome — joint RNA *and* ATAC from the *same* cells — you do not run `cellranger-atac` at all. You run `cellranger-arc count`, which produces both a gene-expression counts matrix and a fragments file, **pre-paired by barcode** so that the RNA and ATAC measurements of each cell are linked. The SLURM pattern is the same; the reference is bigger (the arc build) and the runtime longer. This barcode-level pairing is what makes joint RNA+ATAC analysis possible downstream — the two modalities describe the same individual cells rather than two parallel populations. Without barcode-level pairing, linking RNA to ATAC data requires integrative methods (like `FindMultiModalNeighbors` in Seurat) that estimate the correspondence rather than knowing it exactly; the Multiome kit provides the ground-truth pairing directly.
 
-## 12.9 See also
+## 13.9 See also
 
-- [Lecture 12 — Raw scATAC-seq with cellranger-atac](../Lecture_Folder/Lecture_12_scATAC_CellRanger.html)
-- [Tutorial 12 — Raw scATAC-seq with cellranger-atac on Talapas](../Exercise_Folder/Tutorial_12_scATAC_CellRanger_RawData.html)
-- [Chapter 11 — Cell Ranger: From Raw Reads to a Counts Matrix](Chapter_11_CellRanger.html) — the RNA companion
-- [Chapter 15 — Bulk and Single-Cell ATAC-seq](Chapter_15_ATAC.html) — the downstream Signac analysis
+- [Lecture 13 — Raw scATAC-seq with cellranger-atac](../Lecture_Folder/Lecture_13_scATAC_CellRanger.html)
+- [Tutorial 13 — Raw scATAC-seq with cellranger-atac on Talapas](../Exercise_Folder/Tutorial_13_scATAC_CellRanger_RawData.html)
+- [Chapter 12 — Cell Ranger: From Raw Reads to a Counts Matrix](Chapter_12_CellRanger.html) — the RNA companion
+- [Chapter 16 — Bulk and Single-Cell ATAC-seq](Chapter_16_ATAC.html) — the downstream Signac analysis
 - [10x Genomics Cell Ranger ATAC documentation](https://www.10xgenomics.com/support/software/cell-ranger-atac/latest)
 
 The primary methods behind this chapter are the ATAC-seq assay [@buenrostro2013atacseq], the chromatin-accessibility review [@klemm2019chromatin], MACS peak calling [@zhang2008macs], and Signac for the downstream analysis [@stuart2021signac].

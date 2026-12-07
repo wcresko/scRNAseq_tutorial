@@ -1,5 +1,5 @@
 ---
-title: "Tutorial 11 — Raw Data Download + Cell Ranger `count` (bonus, upstream)"
+title: "Tutorial 12 — Raw Data Download + Cell Ranger `count` (bonus, upstream)"
 subtitle: "BCL → FASTQ → counts on a SLURM cluster — the raw-data step that feeds the core pipeline"
 author: "Single Cell RNA-seq Workshop"
 format:
@@ -36,7 +36,7 @@ Every code chunk here is tagged with `#| eval: false`, so the published page sho
 The companion to **[scNotebooks Module 03](https://integrativebioinformatics.github.io/scNotebooks/modules/en/module03/module03.html)** (their Cell Ranger walkthrough), adapted for **SLURM on Talapas**. You'll learn:
 
 ::: callout-note
-**Companion lecture:** [Lecture 11 — Cell Ranger: Raw Reads to Counts](../Lecture_Folder/Lecture_11_CellRanger.html) · **Companion reading:** [Chapter 11 — Cell Ranger: From Raw Reads to a Counts Matrix](../Resources_Folder/Chapter_11_CellRanger.html)
+**Companion lecture:** [Lecture 12 — Cell Ranger: Raw Reads to Counts](../Lecture_Folder/Lecture_12_CellRanger.html) · **Companion reading:** [Chapter 12 — Cell Ranger: From Raw Reads to a Counts Matrix](../Resources_Folder/Chapter_12_CellRanger.html)
 :::
 
 -   How a 10x sequencing run goes from BCL → FASTQ (`cellranger mkfastq`) and FASTQ → counts (`cellranger count`)
@@ -88,7 +88,7 @@ For most users, the sequencing core runs `cellranger mkfastq` and hands you the 
 ## Step 1 — Install Cell Ranger on Talapas
 
 ```{bash}
-#| label: M11-projects_directory_not_home
+#| label: M12-projects_directory_not_home
 #| eval: false
 # In your projects directory (NOT in $HOME — Cell Ranger is ~3 GB)
 cd /projects/<PIRG>/<your-username>
@@ -107,14 +107,14 @@ which cellranger
 cellranger --version
 ```
 
-::: callout-tip
-On Talapas, `cellranger` may already be available as a module — check with `module avail cellranger`. If so, skip the manual install: `module load cellranger/9.0.0`.
+::: callout-important
+On Talapas2 the `cellranger` module is badly out of date (`module -t avail cellranger` shows only 3.0.2, from 2019), so **the manual install below is the path to use** — do not `module load cellranger`. If RACS later adds a current module, a modern version loaded from there would work the same way.
 :::
 
 ## Step 2 — Download the reference genome
 
 ```{bash}
-#| label: M11-human_grch38_current_release
+#| label: M12-human_grch38_current_release
 #| eval: false
 cd /projects/<PIRG>/<your-username>/refs
 
@@ -145,7 +145,7 @@ The reference is \~12 GB compressed and \~30 GB extracted. Why would you NOT put
 10x Genomics ships small public datasets for exactly this — test-running the pipeline. The smallest is **PBMC 1k v3** (\~5 GB FASTQ, runs in \~30 minutes):
 
 ```{bash}
-#| label: M11-pbmc_1k_v3_s1
+#| label: M12-pbmc_1k_v3_s1
 #| eval: false
 cd /projects/<PIRG>/<your-username>/test_data
 
@@ -165,7 +165,7 @@ The naming is **strict**. Cell Ranger uses the pattern `<SAMPLE>_S<num>_L<lane>_
 Create `run_cellranger_count.sbatch`:
 
 ```{bash}
-#| label: M11-bin_bash
+#| label: M12-bin_bash
 #| eval: false
 #!/bin/bash
 #SBATCH --job-name=cellranger_count_pbmc1k
@@ -180,8 +180,8 @@ Create `run_cellranger_count.sbatch`:
 #SBATCH --mail-type=END,FAIL
 #SBATCH --mail-user=<your_email>@uoregon.edu
 
-# Load the module if Talapas provides one, OR add Cell Ranger to PATH manually:
-# module load cellranger/9.0.0
+# Add your manually installed Cell Ranger to PATH (Talapas2's cellranger
+# module is 3.0.2 — too old to use):
 export PATH=/projects/<PIRG>/<your-username>/software/cellranger-9.0.0:$PATH
 
 # Change into the parent directory where the run-output should be written
@@ -200,7 +200,7 @@ cellranger count \
 Submit it:
 
 ```{bash}
-#| label: M11-watch_job
+#| label: M12-watch_job
 #| eval: false
 mkdir -p logs
 sbatch run_cellranger_count.sbatch
@@ -229,7 +229,7 @@ tail -f logs/cellranger_*.out
 When the job finishes (\~30–60 min for PBMC 1k):
 
 ```{bash}
-#| label: M11-web_summary_html_open
+#| label: M12-web_summary_html_open
 #| eval: false
 cd /projects/<PIRG>/<your-username>/cellranger_runs/pbmc_1k_v3/outs
 ls -la
@@ -264,7 +264,7 @@ The `web_summary.html` from a run is the **single most informative QC document**
 Copy the `filtered_feature_bc_matrix/` directory into a place the laptop tutorials can find it:
 
 ```{bash}
-#| label: M11-local_machine
+#| label: M12-local_machine
 #| eval: false
 # From your local machine:
 scp -r <username>@login.talapas.uoregon.edu:/projects/<PIRG>/<your-username>/cellranger_runs/pbmc_1k_v3/outs/filtered_feature_bc_matrix \
@@ -274,7 +274,7 @@ scp -r <username>@login.talapas.uoregon.edu:/projects/<PIRG>/<your-username>/cel
 Now from R:
 
 ```{r}
-#| label: M11-pick_up_core_pipeline
+#| label: M12-pick_up_core_pipeline
 #| eval: false
 library(Seurat)
 counts <- Read10X("~/Documents/scrnaseq_workshop/data/filtered_feature_bc_matrix/")
@@ -288,7 +288,7 @@ seu    <- CreateSeuratObject(counts, project = "pbmc_1k_v3",
 When you have N samples (one FASTQ folder per sample), don't write N scripts. Use a **SLURM array job**:
 
 ```{bash}
-#| label: M11-bin_bash_2
+#| label: M12-bin_bash_2
 #| eval: false
 #!/bin/bash
 #SBATCH --job-name=cellranger_count_array
@@ -334,7 +334,7 @@ Submit with `sbatch run_cellranger_count_array.sbatch`. SLURM runs all 8 sub-job
 If you have multiple Cell Ranger runs from the same library prep that need to be **count-matrix-merged** (not the same as Seurat's downstream merge), use `cellranger aggr`:
 
 ```{bash}
-#| label: M11-aggr_csv_csv
+#| label: M12-aggr_csv_csv
 #| eval: false
 # aggr_csv.csv:
 # library_id,molecule_h5
@@ -361,7 +361,7 @@ For most workshop-style analyses you do **not** want `aggr` — Seurat's `merge(
 ## See also
 
 -   [scNotebooks Module 03](https://integrativebioinformatics.github.io/scNotebooks/modules/en/module03/module03.html) — the parallel notebook walkthrough
--   [Tutorial 12 — Raw scATAC-seq with cellranger-atac](Tutorial_12_scATAC_CellRanger_RawData.html) — the ATAC-seq companion
+-   [Tutorial 13 — Raw scATAC-seq with cellranger-atac](Tutorial_13_scATAC_CellRanger_RawData.html) — the ATAC-seq companion
 -   [Tutorial SLURM Basics](Tutorial_09_SLURM_Basics.html) — SLURM fundamentals on Talapas
 -   [10x Genomics Cell Ranger documentation](https://www.10xgenomics.com/support/software/cell-ranger/latest)
 -   [Tutorial 10 — The Analysis Pipeline](Tutorial_10_Talapas_Pipeline.html) — the R-script pipeline that picks up downstream from the Cell Ranger output

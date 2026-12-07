@@ -9,7 +9,7 @@
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=128G
 
-# Module 12 — Raw scATAC-seq processing with cellranger-atac count (Talapas)
+# Module 13 — Raw scATAC-seq processing with cellranger-atac count (Talapas)
 # Edit <PIRG>, <user>, <SAMPLE>, and paths below to match your environment.
 
 set -euo pipefail
@@ -39,8 +39,8 @@ if [ ! -d "${FASTQS}/atac_pbmc_1k_v1_fastqs" ]; then
 fi
 
 # cellranger-atac: load module or set PATH.
-module load cellranger-atac/2.2.0 || \
-  export PATH=${PROJ}/software/cellranger-atac-2.2.0:${PATH}
+# cellranger-atac: use your manual install (Talapas2 has no usable cellranger-atac module).
+export PATH=${PROJ}/software/cellranger-atac-2.2.0:${PATH}
 
 # Run cellranger-atac count.
 cd ${RUNS}
@@ -52,4 +52,4 @@ cellranger-atac count \
   --localcores=16 \
   --localmem=120
 
-echo "Done. fragments.tsv.gz + peaks at ${RUNS}/${SAMPLE}/outs/ (feed Module 15 / Signac)"
+echo "Done. fragments.tsv.gz + peaks at ${RUNS}/${SAMPLE}/outs/ (feed Module 16 / Signac)"

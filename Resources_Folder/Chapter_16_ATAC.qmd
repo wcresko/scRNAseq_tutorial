@@ -1,5 +1,5 @@
 ---
-title: "Chapter 15 — Bulk and Single-Cell ATAC-seq"
+title: "Chapter 16 — Bulk and Single-Cell ATAC-seq"
 author: "Single Cell RNA-seq Workshop"
 format:
   html:
@@ -18,10 +18,10 @@ editor: visual
 ---
 
 ::: callout-note
-**Where this chapter sits.** Companion to **[Lecture 15](../Lecture_Folder/Lecture_15_ATACseq.html)** and **[Tutorial 15](../Exercise_Folder/Tutorial_15_scATACseq_Signac.html)**. This is the chapter where the workshop pivots away from RNA. **Prerequisites:** [Chapter 1](Chapter_01_Preprocessing.html) (general QC concepts; the ATAC QC metrics are different but the *approach* is the same).
+**Where this chapter sits.** Companion to **[Lecture 16](../Lecture_Folder/Lecture_16_ATACseq.html)** and **[Tutorial 16](../Exercise_Folder/Tutorial_16_scATACseq_Signac.html)**. This is the chapter where the workshop pivots away from RNA. **Prerequisites:** [Chapter 1](Chapter_01_Preprocessing.html) (general QC concepts; the ATAC QC metrics are different but the *approach* is the same).
 :::
 
-## 15.1 What ATAC-seq measures, and why it's different from RNA-seq
+## 16.1 What ATAC-seq measures, and why it's different from RNA-seq
 
 ATAC-seq (Assay for Transposase-Accessible Chromatin with sequencing) measures **chromatin accessibility** — which regions of DNA are physically open and accessible to a hyperactive Tn5 transposase [@buenrostro2013atacseq]. The raw measurement is binary at each genomic position: a fragment was found there, or it wasn't. Accessibility is the regulatory layer that *gates* transcription, which is why it complements RNA so well [@klemm2019chromatin]; the single-cell version was pioneered by combinatorial-indexing atlases of accessibility across whole organisms [@cusanovich2018cistopic].
 
@@ -32,13 +32,13 @@ This is fundamentally different from RNA-seq, which measures transcription outpu
 
 ATAC also reveals **transcription factor binding sites** indirectly: at sub-nucleosomal resolution, an open chromatin region's exact width tells you whether a TF is bound there (footprinting). This is a layer of biology entirely invisible to RNA-seq.
 
-The Tn5 transposase used in ATAC-seq binds DNA as a homodimer and inserts sequencing adapters at both cut sites simultaneously. Because Tn5 is large (~55 kDa per monomer), it physically cannot insert into regions wrapped around nucleosomes — only nucleosome-free regions (NFRs) are accessible. The fragment length distribution therefore carries structural information: fragments shorter than ~150 bp come from NFRs (the "sub-nucleosomal" or "nucleosome-free" peak), fragments of ~200 bp come from mononucleosomal DNA, and longer fragments come from di- and tri-nucleosomal regions. A healthy ATAC library shows a characteristic **ladder pattern** in the fragment size distribution with peaks at multiples of ~200 bp. This ladder is used as a quality control metric (the nucleosome signal in §15.3): a flat distribution or absent ladder indicates poor Tn5 activity or a degraded sample.
+The Tn5 transposase used in ATAC-seq binds DNA as a homodimer and inserts sequencing adapters at both cut sites simultaneously. Because Tn5 is large (~55 kDa per monomer), it physically cannot insert into regions wrapped around nucleosomes — only nucleosome-free regions (NFRs) are accessible. The fragment length distribution therefore carries structural information: fragments shorter than ~150 bp come from NFRs (the "sub-nucleosomal" or "nucleosome-free" peak), fragments of ~200 bp come from mononucleosomal DNA, and longer fragments come from di- and tri-nucleosomal regions. A healthy ATAC library shows a characteristic **ladder pattern** in the fragment size distribution with peaks at multiples of ~200 bp. This ladder is used as a quality control metric (the nucleosome signal in §16.3): a flat distribution or absent ladder indicates poor Tn5 activity or a degraded sample.
 
 ::: {.callout-note .key-concept title="🔑 Key concept — gene activity as a proxy for expression in scATAC-seq"}
 Unlike scRNA-seq, scATAC-seq does not directly measure gene expression. It measures which genomic regions are accessible, and those regions include promoters, enhancers, and other regulatory elements. Signac's `GeneActivity()` converts this chromatin accessibility signal into a gene-level proxy: it sums the fragment counts in a window around each gene's transcription start site (by default the 2 kb upstream of the TSS plus the gene body). The result looks like a gene × cell expression matrix but is derived entirely from accessibility data. This "gene activity score" is an approximation — accessibility at a promoter is correlated with, but not identical to, transcription. The score is sufficient for cluster annotation and label transfer from RNA, but it should not be interpreted as quantitative expression. A cell with high gene activity for CD14 is likely a monocyte; quantitative comparisons of CD14 activity levels between clusters are less reliable than the same comparison made with RNA.
 :::
 
-## 15.2 The 10x scATAC-seq chemistry
+## 16.2 The 10x scATAC-seq chemistry
 
 Single-cell ATAC works similarly to scRNA but with one crucial difference: the unit of capture is a **fragment** (a pair of Tn5 cut sites at distance ~50–500 bp), not a polyA-tailed mRNA. The 10x scATAC bead carries primers that hybridize to Tn5-introduced ME (mosaic-end) sequences rather than polyT.
 
@@ -50,7 +50,7 @@ A run produces:
 
 The fragments file is what Signac and ArchR consume. The peaks-by-cell matrix is what most analyses use.
 
-## 15.3 Per-cell QC metrics in scATAC-seq
+## 16.3 Per-cell QC metrics in scATAC-seq
 
 Six metrics characterize scATAC cell quality; none has a universal threshold, but all have clear directional interpretations. @tbl-ch15-qc summarizes all six and their expected ranges for healthy PBMC data.
 
@@ -80,9 +80,9 @@ Two more advanced metrics:
 - **Blacklist ratio** — fragments overlapping ENCODE blacklist regions (repetitive sequences that produce mapping artifacts). High blacklist ratio = artifactual signal, suggesting the cell is dominated by repeats, not biology.
 - **Reads in peaks (FRiP)** — fraction of fragments inside called peaks. >0.4 is healthy; <0.2 suggests background dominates over signal.
 
-[Tutorial 15](../Exercise_Folder/Tutorial_15_scATACseq_Signac.html) walks all of these in Signac.
+[Tutorial 16](../Exercise_Folder/Tutorial_16_scATACseq_Signac.html) walks all of these in Signac.
 
-## 15.4 The Signac workflow
+## 16.4 The Signac workflow
 
 Signac [@stuart2021signac] is the Seurat-flavored R toolkit for scATAC; **ArchR** [@granja2021archr] is the main scalable alternative, and a recent benchmark compares the available computational pipelines head-to-head [@luo2024benchmark]. The workflow:
 
@@ -111,7 +111,7 @@ After `RunSVD(pbmc)`, downstream functions use `dims = 2:30` rather than `dims =
 `CreateChromatinAssay(counts = counts, min.cells = 10, min.features = 200)` filters peaks and cells at object creation. **`min.cells = 10` default**: a peak must be accessible in at least 10 cells to be retained. Lowering this (e.g. to 5) retains more peaks and may recover rare-cell-type–specific elements, but increases the matrix size and noise. Raising it (e.g. to 20–50) removes rare peaks aggressively — appropriate for atlas-scale data where rare peaks dominate the sparse background. The `min.features = 200` filter removes cells with fewer than 200 accessible peaks — analogous to `nFeature_RNA > 200` in scRNA-seq QC.
 :::
 
-## 15.5 Gene-activity scores — translating ATAC to RNA-like
+## 16.5 Gene-activity scores — translating ATAC to RNA-like
 
 Signac's `GeneActivity()` translates ATAC into pseudo-RNA: for each gene, sum the fragment counts in a window around the TSS (e.g. ±2 kb upstream + the gene body). The result is a **genes × cells matrix** that looks like RNA expression but is derived from ATAC.
 
@@ -128,7 +128,7 @@ The window used by `GeneActivity()` matters: the default ±2 kb from the TSS cap
 The dimensionality-reduction pipeline for scATAC-seq uses TF-IDF normalization followed by latent semantic indexing (LSI, implemented as SVD) rather than the log-normalization + PCA pipeline used for RNA. The reason is the nature of the data: ATAC peak counts are near-binary (each peak is either accessible or not in a given cell), severely sparse (>95% zeros), and lack the continuous count distribution that makes Poisson-based methods appropriate. TF-IDF (term frequency × inverse document frequency) is a normalization from information retrieval that weighs features (peaks) by their rarity across cells: a peak accessible in only 2% of cells (high IDF) is upweighted relative to a ubiquitously open promoter (low IDF). LSI / SVD then finds the major axes of variance in this TF-IDF–normalized binary matrix, analogous to how PCA operates on a scaled RNA matrix. The resulting "LSI components" play the same conceptual role as PCs and are used for UMAP, clustering, and label transfer. The practical warning is that LSI component 1 almost always captures sequencing depth rather than biology — it must be discarded before downstream analysis.
 :::
 
-## 15.6 Peak calling vs pre-called peaks
+## 16.6 Peak calling vs pre-called peaks
 
 The scATAC workflow assumes you have peaks. There are two ways:
 
@@ -138,7 +138,7 @@ The scATAC workflow assumes you have peaks. There are two ways:
 
 For a quick analysis the pre-called peaks are fine. For publication-quality cell-type-specific regulatory analysis, the de novo per-cluster recall is worth it.
 
-## 15.7 Motif enrichment and TF activity
+## 16.7 Motif enrichment and TF activity
 
 ChromVAR [@schep2017chromvar] computes per-cell **motif accessibility** scores: for each known TF binding motif, how enriched is its presence in this cell's peaks vs the genome-wide expectation? The score is per-cell, so you can plot it on UMAP, do DE on it, etc.
 
@@ -151,7 +151,7 @@ The ATAC pipeline often ends with:
 - Compute per-cluster differential motif accessibility — which TFs are most "active" in each cluster?
 - Identify positive TF regulators by joining motif accessibility with gene expression (TFs whose motif is up *and* whose gene expression is up)
 
-For tutorial-level worked examples of all of this, see [scNotebooks Module 11](https://integrativebioinformatics.github.io/scNotebooks/modules/en/module11/module11.html) — the ArchR walkthrough on Kumegawa et al. 2022 breast-cancer data is more complete than our Signac one.
+For tutorial-level worked examples of all of this, see [scNotebooks Module 12](https://integrativebioinformatics.github.io/scNotebooks/modules/en/module11/module11.html) — the ArchR walkthrough on Kumegawa et al. 2022 breast-cancer data is more complete than our Signac one.
 
 ## 15.7b Clustering algorithm choice in scATAC
 
@@ -165,15 +165,15 @@ If you need to bring a third-party peak set, motif reference, or annotation onto
 
 The thresholds in the Signac PBMC vignette (and echoed in the tutorial) are a reasonable starting point for healthy PBMC data but should not be applied mechanically to other tissues or datasets. An adaptive alternative is MAD-based outlier detection via `scater::isOutlier()`: flag cells whose metrics are more than 3 MADs below (or above, for nucleosome signal) the sample median. This approach scales automatically as overall library quality shifts and is less sensitive to the exact distribution than fixed thresholds.
 
-## 15.8 hg19 vs hg38 — a non-trivial pitfall
+## 16.8 hg19 vs hg38 — a non-trivial pitfall
 
-The workshop's PBMC 10k scATAC-seq dataset (used in Tutorial 15) is the **v1 / hg19** release. The annotation package paired with it is `EnsDb.Hsapiens.v75` (hg19).
+The workshop's PBMC 10k scATAC-seq dataset (used in Tutorial 16) is the **v1 / hg19** release. The annotation package paired with it is `EnsDb.Hsapiens.v75` (hg19).
 
 The "Next GEM v1.1" re-release of the same sample is on **hg38** with filenames prefixed `atac_v1_pbmc_10k_nextgem_*`. Mixing them produces bizarre coordinate errors that take hours to debug.
 
 The rule: **match the EnsDb annotation version to the genome the data is aligned to**. v75 = hg19; v86 / v98 / v110 = various hg38 builds. Cell Ranger ATAC's `web_summary.html` reports the genome.
 
-## 15.9 Common errors
+## 16.9 Common errors
 
 @tbl-ch15-errors collects the errors most commonly encountered in a Signac scATAC workflow, their causes, and the fix.
 
@@ -187,14 +187,14 @@ The rule: **match the EnsDb annotation version to the genome the data is aligned
 
 : Common scATAC-seq errors in the Signac workflow, their underlying causes, and fixes. {#tbl-ch15-errors}
 
-## 15.10 Where this material is also discussed
+## 16.10 Where this material is also discussed
 
-- **Lecture:** [Lecture 15](../Lecture_Folder/Lecture_15_ATACseq.html)
-- **Tutorial:** [Tutorial 15](../Exercise_Folder/Tutorial_15_scATACseq_Signac.html)
-- **Talapas raw-data processing:** [Tutorial Talapas RawData ATAC](../Exercise_Folder/Tutorial_12_scATAC_CellRanger_RawData.html)
-- **Alternative toolkit (ArchR):** [scNotebooks Module 11](https://integrativebioinformatics.github.io/scNotebooks/modules/en/module11/module11.html)
+- **Lecture:** [Lecture 16](../Lecture_Folder/Lecture_16_ATACseq.html)
+- **Tutorial:** [Tutorial 16](../Exercise_Folder/Tutorial_16_scATACseq_Signac.html)
+- **Talapas raw-data processing:** [Tutorial Talapas RawData ATAC](../Exercise_Folder/Tutorial_13_scATAC_CellRanger_RawData.html)
+- **Alternative toolkit (ArchR):** [scNotebooks Module 12](https://integrativebioinformatics.github.io/scNotebooks/modules/en/module11/module11.html)
 
-## 15.11 Going further
+## 16.11 Going further
 
 The assay and its biology come from the ATAC-seq method paper [@buenrostro2013atacseq] and the chromatin-accessibility review [@klemm2019chromatin]; single-cell ATAC was established by combinatorial-indexing atlases [@cusanovich2018cistopic]. The analysis toolkits are Signac [@stuart2021signac] and ArchR [@granja2021archr], with ChromVAR [@schep2017chromvar] for TF-motif activity. To choose a protocol and pipeline, see the two benchmarks — of scATAC protocols [@derop2024benchmark] and of computational methods [@luo2024benchmark]. For joint RNA+ATAC, see Cell Ranger ARC and Seurat's WNN workflow [@hao2021integrated]. The full curated list is on [Key Papers, Reviews & Benchmarks](../Key_Papers.html).
 

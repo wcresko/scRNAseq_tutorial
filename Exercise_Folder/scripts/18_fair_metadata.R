@@ -1,15 +1,15 @@
 #!/usr/bin/env Rscript
-# Talapas analysis pipeline 17 — parallels laptop Tutorial 17 (FAIR & Metadata).
-# Learning notebook: Exercise_Folder/Tutorial_17_FAIR_Metadata.qmd
+# Talapas analysis pipeline 17 — parallels laptop Tutorial 18 (FAIR & Metadata).
+# Learning notebook: Exercise_Folder/Tutorial_18_FAIR_Metadata.qmd
 # Runs on the annotated ifnb object (the same dataset as the laptop notebook).
-# Run:  sbatch --job-name=fair run_rscript.sbatch 17_fair_metadata.R
+# Run:  sbatch --job-name=fair run_rscript.sbatch 18_fair_metadata.R
 # In:   ../data/ifnb_annotated_final.rds   Out: ../data/ifnb_for_submission.h5ad
-# Tables (match the Mod17 notebook filenames): ../output/Mod17/Mod17_C*_*
+# Tables (match the Mod18 notebook filenames): ../output/Mod18/Mod17_C*_*
 
 suppressPackageStartupMessages({ library(Seurat); library(tidyverse); library(patchwork) })
 set.seed(2026)
 DATA_DIR <- Sys.getenv("DATA_DIR", "../data")
-OUT_DIR <- Sys.getenv("OUT_DIR", "../output/Mod17") # tables, named to match Tutorial_17.qmd
+OUT_DIR <- Sys.getenv("OUT_DIR", "../output/Mod18") # tables, named to match Tutorial_17.qmd
 dir.create(DATA_DIR, showWarnings = FALSE, recursive = TRUE)   # pipeline hand-off objects (.rds/.csv)
 dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 message("[dirs] data -> ", normalizePath(DATA_DIR), "  |  figures/tables -> ", normalizePath(OUT_DIR))
