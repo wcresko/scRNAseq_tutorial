@@ -9,7 +9,7 @@
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=128G
 
-# Module 11 — Raw data download + cellranger count (Talapas)
+# Module 12 — Raw data download + cellranger count (Talapas)
 # Edit <PIRG>, <user>, <SAMPLE>, and paths below to match your environment.
 
 set -euo pipefail
@@ -38,9 +38,8 @@ if [ ! -d "${FASTQS}/pbmc_1k_v3_fastqs" ]; then
   tar -xf pbmc_1k_v3_fastqs.tar
 fi
 
-# Cell Ranger: load module or set PATH.
-module load cellranger/9.0.0 || \
-  export PATH=${PROJ}/software/cellranger-9.0.0:${PATH}
+# cellranger: use your manual install (Talapas2 has no usable cellranger module).
+export PATH=${PROJ}/software/cellranger-9.0.0
 
 # Run cellranger count.
 cd ${RUNS}

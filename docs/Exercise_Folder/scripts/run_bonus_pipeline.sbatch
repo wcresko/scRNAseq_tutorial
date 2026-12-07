@@ -10,22 +10,22 @@
 #SBATCH --mem=96G
 
 # ---------------------------------------------------------------------------
-# Example batch script: run the downstream BONUS analyses (Modules 13-17) as a
+# Example batch script: run the downstream BONUS analyses (Modules 15-18) as a
 # single SLURM job — the parallel of run_core_pipeline.sbatch (Modules 01-08).
 #
 # IMPORTANT — unlike the core pipeline, these scripts are LARGELY STANDALONE:
 # they do NOT chain on each other, and each needs its own input data:
-#   13_wgcna.R            -> ../data/GSE152418_p20047_Study1_RawCounts.txt  (Module 13)
-#   14_trajectory_cellcomm.R -> ../data/ifnb_annotated.rds   (from the core run; Module 14)
-#   15_scatac_signac.R    -> ../data/atac_v1_pbmc_10k_*          (Module 15)
-#   16_spatial.R          -> stxBrain via SeuratData            (Module 16)
-#   17_fair_metadata.R    -> ../data/ifnb_annotated_final.rds (from the core run; Module 17)
+#   14_wgcna.R            -> ../data/GSE152418_p20047_Study1_RawCounts.txt  (Module 14)
+#   15_trajectory_cellcomm.R -> ../data/ifnb_annotated.rds   (from the core run; Module 15)
+#   16_scatac_signac.R    -> ../data/atac_v1_pbmc_10k_*          (Module 16)
+#   17_spatial.R          -> stxBrain via SeuratData            (Module 17)
+#   18_fair_metadata.R    -> ../data/ifnb_annotated_final.rds (from the core run; Module 18)
 # Because they are independent, this wrapper does NOT abort if one step fails
 # (e.g. its dataset isn't downloaded) — it logs the failure and continues.
 #
-# RNA velocity (Module 14) is a PYTHON step (scVelo) and is NOT run here; submit
-# it separately:  sbatch run_python.sbatch 14_rna_velocity_scvelo.py
-# Raw-data Cell Ranger (Modules 11-12) are separate jobs: cellranger_RNA_count.sbatch
+# RNA velocity (Module 15) is a PYTHON step (scVelo) and is NOT run here; submit
+# it separately:  sbatch run_python.sbatch 15_rna_velocity_scvelo.py
+# Raw-data Cell Ranger (Modules 13-13) are separate jobs: cellranger_RNA_count.sbatch
 # and cellranger_atac_count.sbatch.
 #
 # PREREQUISITES (one time, from this scripts/ folder):
@@ -46,15 +46,18 @@
 set -uo pipefail   # NOTE: no -e — keep going if one standalone step fails
 
 module purge
-module load R/4.4.0 || true   # adjust to a module available on Talapas
+module load miniconda3/20260319
+conda activate scrnaseq-r-20261207   # see Tutorial 09/11: built from environment_r.yml
+export R_LIBS_USER=""                # keep any personal ~/R library out of the job
+export RETICULATE_PYTHON=~/.conda/envs/scrnaseq-py-20261207/bin/python  # sceasy -> scvelo hand-off (15_trajectory_cellcomm.R); adjust if you built with --prefix
 
 # The bonus downstream R analyses (independent of one another).
 STEPS=(
-  13_wgcna.R
-  14_trajectory_cellcomm.R
-  15_scatac_signac.R
-  16_spatial.R
-  17_fair_metadata.R
+  14_wgcna.R
+  15_trajectory_cellcomm.R
+  16_scatac_signac.R
+  17_spatial.R
+  18_fair_metadata.R
 )
 
 fail=0
@@ -69,4 +72,4 @@ for step in "${STEPS[@]}"; do
 done
 
 echo "==== Bonus pipeline done on $(hostname): ${fail} of ${#STEPS[@]} step(s) failed ===="
-echo "==== Reminder: RNA velocity is Python — sbatch run_python.sbatch 14_rna_velocity_scvelo.py ===="
+echo "==== Reminder: RNA velocity is Python — sbatch run_python.sbatch 15_rna_velocity_scvelo.py ===="

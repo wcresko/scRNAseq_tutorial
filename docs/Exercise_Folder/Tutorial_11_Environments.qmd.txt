@@ -1,0 +1,291 @@
+---
+title: "Tutorial 11 — Software Environments on Talapas (conda for R & Python)"
+subtitle: "Build the two environments every Talapas module uses: one R stack for the pipeline and bonus analyses, one Python stack for RNA velocity"
+---
+
+::: {.callout-note title="Running the code in this tutorial"}
+Every chunk here is **shell code that runs on Talapas**, not R code for RStudio — so work through this page in a terminal connected to Talapas (VS Code Remote-SSH, as set up in [Tutorial 09](Tutorial_09_SLURM_Basics.html)). Chunks are tagged `#| eval: false` so the published page never executes them; copy them into your Talapas terminal instead.
+:::
+
+::: callout-note
+**Companion lecture:** [Lecture 11 — Software Environments on Talapas](../Lecture_Folder/Lecture_11_Environments.html) · **Companion reading:** [Chapter 11 — Conda Environments on Talapas](../Resources_Folder/Chapter_11_Environments.html)
+:::
+
+The analyses in this workshop need an interpreter (R or Python) plus dozens of
+packages at versions that work together — and that exact stack has to behave
+identically in three places: your interactive terminal, a compute node, and
+inside a SLURM batch job. **Conda environments** are the mechanism for that.
+You met the R environment briefly in [Tutorial 09](Tutorial_09_SLURM_Basics.html);
+this module is the full story, and it builds everything the bonus modules
+(12–18) need.
+
+Two environments cover the entire workshop:
+
+| Environment | Recipe | Used by |
+|---|---|---|
+| `scrnaseq-r-20261207` | [`environment_r.yml`](scripts/environment_r.yml) | The core pipeline (Modules 09–10) **and** the bonus R modules (14–18) |
+| `scrnaseq-py-20261207` | [`environment_python.yml`](scripts/environment_python.yml) | RNA velocity with scVelo (Module 15), plus the R→Python hand-off |
+
+(Cell Ranger, used by Modules 12–13, is **not** a conda package — it's a
+standalone licensed binary with its own install step inside those modules.)
+
+::: callout-important
+**Prerequisite.** [Tutorial 09](Tutorial_09_SLURM_Basics.html) — you need a
+Talapas account, a PIRG, and a working terminal on a login node before anything
+here will run.
+:::
+
+## Step 1 — The mental model: modules vs. environments
+
+Talapas manages software in two layers:
+
+- **Lmod modules** (`module load ...`) — software RACS installs centrally.
+  You can load or unload them, never change them. Modules are *per shell*:
+  every new terminal and every SLURM job starts with none loaded.
+- **Conda environments** — directories *you* create, each containing its own
+  interpreter plus an exact set of packages. "Activating" one points your
+  shell's `PATH` into that directory, so `R`, `Rscript`, and `python` resolve
+  to the environment's copies.
+
+A module can give you R; it cannot give you *R plus Seurat plus DESeq2 plus
+miloR at versions that work together*. That coherent stack is what an
+environment captures — and because it's built from a small recipe file
+(`environment_*.yml`) kept in this repo, everyone who builds from the recipe
+gets the same stack.
+
+The division of labor in one question: **does R `library()` it?** Then it
+must come from the environment. **Is it a standalone program** (Cell Ranger,
+samtools)? Then a module — or a manual install — is fine.
+
+On Talapas you never install conda yourself. RACS provides it as a module,
+and loading that module is the first command of every session:
+
+```{bash}
+#| eval: false
+module load miniconda3/20260319    # newest as of Dec 2026; `module -t avail miniconda` to check
+```
+
+One-time setup (bioconda, where the Bioconductor packages live, requires
+strict channel priority):
+
+```{bash}
+#| eval: false
+conda config --set channel_priority strict
+```
+
+## Step 2 — Build the R environment
+
+From the repo's `Exercise_Folder/scripts/` directory on Talapas (or anywhere
+you've copied `environment_r.yml`), on a **login node**:
+
+```{bash}
+#| eval: false
+module load miniconda3/20260319
+conda env create --solver=libmamba -f environment_r.yml
+```
+
+What happens: conda reads the recipe, downloads the channel indexes, and runs
+a *solver* that works out one mutually compatible version for every package
+you asked for and everything they depend on — several hundred packages for
+this stack. Expect **15–30 minutes** and roughly **8–10 GB** in
+`~/.conda/envs/scrnaseq-r-20261207`.
+
+::: {.callout-tip title="Run long builds inside tmux"}
+A 20-minute build dies with your SSH connection — and over wifi, it will drop.
+`tmux` keeps the shell alive on the server:
+
+```bash
+tmux new -s build        # persistent session; run the create here
+# detach anytime with  Ctrl-b  then  d
+tmux attach -t build     # reattach later, even from a new SSH login
+```
+:::
+
+::: {.callout-note title="Why is r-base pinned to 4.5 in the recipe?"}
+Conda's R packages come from two channels: **conda-forge** (CRAN, prefixed
+`r-`) and **bioconda** (Bioconductor, prefixed `bioconductor-`). Bioconda's
+current Bioconductor builds are compiled against **R 4.5**, while conda-forge
+already ships a newer R that no Bioconductor package supports yet. The pin
+forces one coherent set; update it deliberately when Bioconductor moves.
+:::
+
+Then activate and confirm:
+
+```{bash}
+#| eval: false
+conda activate scrnaseq-r-20261207
+which R        # should point into ~/.conda/envs/scrnaseq-r-20261207/bin/
+```
+
+## Step 3 — Add the GitHub-only R packages
+
+Five packages the workshop uses are on no conda channel and install from
+GitHub *into the active environment*. The recipe already contains their
+compiled dependencies and the compilers, so these are quick:
+
+```{bash}
+#| eval: false
+# still on the login node, scrnaseq-r env active
+Rscript -e 'remotes::install_github("satijalab/seurat-data")'
+Rscript -e 'remotes::install_github("satijalab/azimuth")'        # pulls presto + SeuratDisk
+Rscript -e 'remotes::install_github("jinworks/CellChat")'        # Module 15
+Rscript -e 'remotes::install_github("kevinblighe/CorLevelPlot")' # Module 14
+Rscript -e 'remotes::install_github("cellgeni/sceasy")'          # Module 15 hand-off
+```
+
+::: callout-tip
+If one of these fails complaining about a missing library or header, the fix
+is almost always `conda install` of the conda-forge/bioconda package that
+provides it, then rerun the `install_github` — don't chase system libraries.
+:::
+
+## Step 4 — Pre-cache the datasets
+
+Compute nodes may not have internet access, so download data **now, on the
+login node**, while the R environment is active. These land in per-user
+caches under your home directory:
+
+```{bash}
+#| eval: false
+# ifnb dataset used by the core pipeline (Modules 09-10)
+Rscript -e 'invisible(muscData::Kang18_8vs8())'
+# Azimuth PBMC reference used by script 04
+Rscript -e 'SeuratData::InstallData("pbmcref")'
+```
+
+The bonus modules' datasets (GEO downloads, 10x FASTQs) have their own
+download steps — see the [Workshop Datasets](../Datasets.html) page and each
+module's tutorial.
+
+## Step 5 — Build the Python environment
+
+Same pattern, much smaller (a few minutes):
+
+```{bash}
+#| eval: false
+conda deactivate                     # leave the R env first
+conda env create --solver=libmamba -f environment_python.yml
+conda activate scrnaseq-py-20261207
+python -c "import scanpy, scvelo; print(scvelo.__version__)"
+conda deactivate
+```
+
+One language per environment is the rule worth internalizing: mixing a large
+R stack and a large Python stack in one environment makes every solve slower
+and more fragile, and you never upgrade one side without risking the other.
+
+## Step 6 — The R → Python hand-off (reticulate)
+
+Module 15 converts a Seurat object to AnnData (`sceasy::convertFormat()`) so
+scVelo can read it. `sceasy` does this through **reticulate**, which embeds a
+Python interpreter inside R — and that Python must be the one from
+`scrnaseq-py`, because that's where `anndata` lives. Tell R which Python to
+use *before* it initializes reticulate:
+
+```{bash}
+#| eval: false
+# in the shell (or the sbatch script), before running the Module 15 R script:
+export RETICULATE_PYTHON=~/.conda/envs/scrnaseq-py-20261207/bin/python
+```
+
+Check it from R:
+
+```{r}
+#| eval: false
+reticulate::py_config()   # python path should point into scrnaseq-py-20261207
+```
+
+The two environments stay cleanly separated — R packages in one, Python
+packages in the other — and this one environment variable is the only bridge.
+
+## Step 7 — Use the environments in jobs
+
+Everything from [Tutorial 09](Tutorial_09_SLURM_Basics.html) applies: a SLURM
+job starts as a fresh shell, so every batch script rebuilds its environment
+right after the `#SBATCH` directives. The workshop's scripts already do this:
+
+```{bash}
+#| eval: false
+# R jobs (run_core_pipeline.sbatch, run_bonus_pipeline.sbatch, run_rscript.sbatch):
+module purge
+module load miniconda3/20260319
+conda activate scrnaseq-r-20261207
+export R_LIBS_USER=""    # keep any personal ~/R library from shadowing the env
+
+# Python jobs (run_python.sbatch):
+module purge
+module load miniconda3/20260319
+conda activate scrnaseq-py-20261207
+```
+
+The `R_LIBS_USER=""` line is cheap insurance: R also searches a personal
+library at `~/R/...`, and a stale package there can silently shadow the
+environment's copy. (You can bake this into the environment itself —
+`conda env config vars set R_LIBS_USER="" -n scrnaseq-r-20261207` — after
+which every activation sets it automatically.)
+
+For interactive work, request the allocation first, then activate **inside**
+the shell that lands on the compute node — exactly as in Tutorial 09.
+
+## Step 8 — Verify everything
+
+Thirty seconds that save an afternoon:
+
+```{bash}
+#| eval: false
+conda activate scrnaseq-r-20261207
+which R                                    # must point into the env
+Rscript -e '.libPaths()'                   # ONLY the env library should appear
+Rscript -e 'library(Seurat); library(Azimuth); library(miloR); library(DESeq2);
+            library(WGCNA); library(slingshot); library(CellChat); sessionInfo()'
+
+conda activate scrnaseq-py-20261207
+python -c "import scanpy, scvelo, anndata; print('python env OK')"
+```
+
+If every library loads, both environments are ready for Modules 09–18.
+
+## Where environments live (and sharing them)
+
+By default environments land in `~/.conda/envs/` (your 250 GB home quota);
+the download cache in `~/.conda/pkgs` is reclaimable anytime with
+`conda clean --all`. Two alternatives worth knowing:
+
+- **PIRG project space** (2 TB, shared by your group): build with
+  `conda env create --prefix /projects/<pirg>/<duckid>/envs/... -f <recipe>`
+  and activate by that path. Never put an environment in scratch — its
+  90-day purge deletes pieces of anything idle.
+- **One shared workshop environment:** an instructor builds the env once in
+  the PIRG's group-writable folder, and every participant's setup collapses
+  to `module load` + `conda activate <path>`. The builder owns it; everyone
+  else uses it read-only, and changes go through the recipe and a fresh
+  dated build.
+
+::: {.callout-tip title="Updating an environment"}
+The recipe is the source of truth. To add a package: edit the yml, bump the
+date in `name:`, and build fresh — old jobs keep running against the old
+environment. If you `conda install` into a live env mid-analysis, record it
+in the yml **immediately**; an unrecorded install is a future rebuild that
+mysteriously differs.
+:::
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `conda: command not found` | Module not loaded in this shell | `module load miniconda3/20260319` — every shell, every batch script |
+| `conda activate` fails inside a batch script | Job shell lacks conda's shell function | Add `eval "$(conda shell.bash hook)"` after the module load |
+| Solver conflict on create | Pins can't be reconciled (usually `r-base`) | Read the first conflict pair; adjust deliberately — don't just delete the r-base pin |
+| `Disk quota exceeded` mid-create | Home full (envs + pkgs cache) | `conda clean --all`; or build with `--prefix` in `/projects/<pirg>` |
+| R loads the wrong package version | Personal `~/R` library shadowing the env | `Rscript -e '.libPaths()'` to confirm; `export R_LIBS_USER=""` |
+| `sceasy`/reticulate can't find `anndata` | reticulate initialized the wrong Python | Set `RETICULATE_PYTHON` to the scrnaseq-py env's python *before* starting R |
+
+## What's next
+
+- **[Tutorial 12 — Cell Ranger](Tutorial_12_CellRanger_RawData.html):** the
+  upstream raw-data module; installs its own (non-conda) binary.
+- **[Tutorial 14 — WGCNA](Tutorial_14_WGCNA.html)** onward: the bonus R
+  analyses, all running in `scrnaseq-r-20261207`.
+- Reference reading: [Chapter 11](../Resources_Folder/Chapter_11_Environments.html)
+  goes deeper on channels, exports/lockfiles, and reproducibility for
+  publications.

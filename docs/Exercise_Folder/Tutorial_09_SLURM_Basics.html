@@ -2205,7 +2205,8 @@ vertical-align: -.125em;
   <li><a href="#a-realistic-scrna-seq-job" id="toc-a-realistic-scrna-seq-job" class="nav-link" data-scroll-target="#a-realistic-scrna-seq-job">8.3 A realistic scRNA-seq job</a></li>
   <li><a href="#gpu-batch-job" id="toc-gpu-batch-job" class="nav-link" data-scroll-target="#gpu-batch-job">8.4 GPU batch job</a></li>
   <li><a href="#running-an-r-script-as-a-batch-job-the-wrapper" id="toc-running-an-r-script-as-a-batch-job-the-wrapper" class="nav-link" data-scroll-target="#running-an-r-script-as-a-batch-job-the-wrapper">8.5 Running an R script as a batch job (the wrapper)</a></li>
-  <li><a href="#example-run-the-whole-0108-series-in-one-job" id="toc-example-run-the-whole-0108-series-in-one-job" class="nav-link" data-scroll-target="#example-run-the-whole-0108-series-in-one-job">8.6 Example: run the whole <code>01</code>–<code>08</code> series in one job</a></li>
+  <li><a href="#one-time-setup-build-the-pipelines-environment" id="toc-one-time-setup-build-the-pipelines-environment" class="nav-link" data-scroll-target="#one-time-setup-build-the-pipelines-environment">8.6 One-time setup — build the pipeline’s environment</a></li>
+  <li><a href="#example-run-the-whole-0108-series-in-one-job" id="toc-example-run-the-whole-0108-series-in-one-job" class="nav-link" data-scroll-target="#example-run-the-whole-0108-series-in-one-job">8.7 Example: run the whole <code>01</code>–<code>08</code> series in one job</a></li>
   </ul></li>
   <li><a href="#choosing-the-right-resources" id="toc-choosing-the-right-resources" class="nav-link" data-scroll-target="#choosing-the-right-resources">9. Choosing the right resources</a></li>
   <li><a href="#monitoring-cancelling-and-troubleshooting" id="toc-monitoring-cancelling-and-troubleshooting" class="nav-link" data-scroll-target="#monitoring-cancelling-and-troubleshooting">10. Monitoring, cancelling, and troubleshooting</a></li>
@@ -2454,7 +2455,7 @@ module purge           # unload everything (reset) when you want a clean slate</
 <summary>
 Show answers
 </summary>
-<p>On a shared cluster, many versions of many tools coexist, and different projects need different (sometimes conflicting) versions. Rather than putting everything on everyone’s <code>PATH</code> at once — which would cause clashes — Talapas keeps software <strong>modular</strong>: nothing analysis-related is loaded by default, and you opt in to exactly what you need with <code>module load</code>. Because this happens <strong>per shell</strong>, a fresh terminal (or a new job) starts clean, so you must load your modules again. For reproducibility, pin the version — <code>module load R/4.4.1</code> rather than bare <code>R</code> — so you get the same R every time.</p>
+<p>On a shared cluster, many versions of many tools coexist, and different projects need different (sometimes conflicting) versions. Rather than putting everything on everyone’s <code>PATH</code> at once — which would cause clashes — Talapas keeps software <strong>modular</strong>: nothing analysis-related is loaded by default, and you opt in to exactly what you need with <code>module load</code>. Because this happens <strong>per shell</strong>, a fresh terminal (or a new job) starts clean, so you must load your modules again. For reproducibility, pin the version — <code>module load R/4.4.2</code> rather than bare <code>R</code> — so you get the same R every time.</p>
 </details>
 </div>
 </div>
@@ -2900,7 +2901,9 @@ set -euo pipefail
 
 # Load environment
 module purge
-module load R/4.3.2
+module load miniconda3/20260319
+conda activate scrnaseq-r-20261207   # built in 8.6 below
+export R_LIBS_USER=&quot;&quot;
 
 # Run the pipeline
 cd /projects/&lt;myPIRG&gt;/&lt;yourduckid&gt;/scrnaseq
@@ -2926,7 +2929,7 @@ Rscript scripts/01_qc_preprocessing.R</code></pre>
 #SBATCH --constraint=gpu-40gb
 
 module purge
-module load python/3.11
+module load python3/3.11.4
 source ~/envs/scvi/bin/activate
 
 python scripts/train_scvi.py</code></pre>
@@ -2952,8 +2955,27 @@ cat logs/hello_*.out      # stdout
 cat logs/hello_*.err      # stderr / R errors</code></pre>
 <p>This is exactly how the rest of the Talapas track is run — every analysis step (the numbered pipeline scripts in <a href="Tutorial_10_Talapas_Pipeline.html">Tutorial 10 — the analysis pipeline</a>) is an R script submitted through this wrapper.</p>
 </section>
+<section id="one-time-setup-build-the-pipelines-environment" class="level3">
+<h3 class="anchored" data-anchor-id="one-time-setup-build-the-pipelines-environment">8.6 One-time setup — build the pipeline’s environment</h3>
+<p>The wrapper and the pipeline scripts don’t <code>module load R</code> — Talapas’s R modules don’t carry Seurat, DESeq2, miloR, and the rest of the stack. Instead they activate a <strong>conda environment</strong>, built once from a recipe that ships with the repo:</p>
+<pre class="{bash}"><code>#| eval: false
+# one-time, on a login node, from Exercise_Folder/scripts/
+module load miniconda3/20260319
+conda config --set channel_priority strict                 # first time only
+conda env create --solver=libmamba -f environment_r.yml    # ~15-30 min; ~8-10 GB
+conda activate scrnaseq-r-20261207
+
+# GitHub-only packages (not on any conda channel):
+Rscript -e &#39;remotes::install_github(&quot;satijalab/seurat-data&quot;)&#39;
+Rscript -e &#39;remotes::install_github(&quot;satijalab/azimuth&quot;)&#39;
+
+# pre-cache the data while you have internet (compute nodes may not):
+Rscript -e &#39;invisible(muscData::Kang18_8vs8())&#39;
+Rscript -e &#39;SeuratData::InstallData(&quot;pbmcref&quot;)&#39;</code></pre>
+<p>Every <code>run_*.sbatch</code> in <code>scripts/</code> then opens with the same three lines you saw in 8.3: <code>module load miniconda3/20260319</code>, <code>conda activate scrnaseq-r-20261207</code>, <code>export R_LIBS_USER=&quot;&quot;</code>. That is all Modules 09–10 need. <strong><a href="Tutorial_11_Environments.html">Tutorial 11</a></strong> is the full story — what environments are, the Python environment for the bonus modules, sharing one build across a workshop, and troubleshooting.</p>
+</section>
 <section id="example-run-the-whole-0108-series-in-one-job" class="level3">
-<h3 class="anchored" data-anchor-id="example-run-the-whole-0108-series-in-one-job">8.6 Example: run the whole <code>01</code>–<code>08</code> series in one job</h3>
+<h3 class="anchored" data-anchor-id="example-run-the-whole-0108-series-in-one-job">8.7 Example: run the whole <code>01</code>–<code>08</code> series in one job</h3>
 <p>When you want to reproduce the <strong>entire core analysis</strong> (Modules 01–08) end-to-end rather than one step at a time, the folder also ships <a href="scripts/run_core_pipeline.sbatch"><code>run_core_pipeline.sbatch</code></a>. It runs the eight numbered scripts <strong>in order</strong> inside a single allocation — each step’s <code>.rds</code>/<code>.csv</code> output is the next step’s input:</p>
 <pre class="{bash}"><code>#| label: M9-sbatch_one_allocation_12
 #| eval: false

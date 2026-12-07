@@ -4397,6 +4397,7 @@ Note
 <p>The Talapas scripts are the fourth leg. They run the <em>same</em> analysis, on the <em>same</em> dataset, but stripped down to runnable R with only minimal comments that mark which notebook each step parallels. This division of labor is deliberate. A teaching notebook and a production script have opposite goals: the notebook maximizes explanation, the script maximizes reproducibility and unattended execution. Rather than compromise either, the workshop keeps them separate — <strong>the explanation lives in the notebook, the execution lives in the script</strong> — and the comment markers in the script point you back to the notebook whenever you need the “why.”</p>
 <p>The payoff is that moving to the cluster introduces <em>no new analysis to learn</em>. You already understand QC, clustering, annotation, integration, pseudobulk DE, functional enrichment, and differential abundance from the laptop series. Chapter 10 is purely about how that same understanding is packaged so it can run as a chain of SLURM jobs on Talapas.</p>
 <p>The practical difference between a notebook and a script shows up in two concrete ways. First, a notebook runs cell by cell in RStudio; you see each plot and table as it is produced, and you can pause, inspect, and change course. A script runs from start to finish as a single process: either it completes successfully and writes its output, or it fails. There is no mid-run intervention. This is why the scripts print explicit progress messages (“==== RUNNING 01_qc_preprocessing.R ====”) and end with <code>cat(&quot;Wrote ...&quot;)</code> — those messages are your only window into what happened, and reading the <code>.out</code> log is how you confirm success. Second, a script on a shared cluster must be self-contained: it cannot depend on variables in your current R session, on packages installed in an interactive session that wasn’t loaded by <code>module load</code>, or on data that happen to be in your current working directory. Everything it needs — the package list, the data path, the parameters — must be explicit and inside the script itself.</p>
+<p>That self-containment is why every <code>run_*.sbatch</code> in this module opens by reconstructing its software world from nothing: <code>module purge</code>, <code>module load miniconda3/20260319</code>, <code>conda activate scrnaseq-r-20261207</code>, <code>export R_LIBS_USER=&quot;&quot;</code>. The environment — one conda build holding R and the entire package stack, made from the recipe <code>scripts/environment_r.yml</code> — is what makes the scripts behave identically in your terminal and inside a batch job; <a href="Chapter_11_Environments.html">Chapter 11</a> explains the machinery in depth.</p>
 </section>
 <section id="the-dataset-why-ifnb-is-not-a-toy" class="level2">
 <h2 class="anchored" data-anchor-id="the-dataset-why-ifnb-is-not-a-toy">10.2 The dataset: why <code>ifnb</code> is not a toy</h2>
@@ -4603,32 +4604,32 @@ Table 2: Bonus pipeline scripts (13–17). Unlike the core chain, these are lar
 </thead>
 <tbody>
 <tr class="odd">
-<td><code>13_wgcna.R</code></td>
-<td>Module 13 — WGCNA</td>
+<td><code>14_wgcna.R</code></td>
+<td>Module 14 — WGCNA</td>
 <td><code>GSE152418_*_RawCounts.txt</code></td>
 <td><code>wgcna_*.csv</code></td>
 </tr>
 <tr class="even">
-<td><code>14_trajectory_cellcomm.R</code></td>
-<td>Module 14 — Trajectory &amp; Cell–Cell Comm</td>
+<td><code>15_trajectory_cellcomm.R</code></td>
+<td>Module 15 — Trajectory &amp; Cell–Cell Comm</td>
 <td><code>ifnb_annotated.rds</code></td>
 <td><code>ifnb_slingshot_pseudotime.csv</code></td>
 </tr>
 <tr class="odd">
-<td><code>15_scatac_signac.R</code></td>
-<td>Module 15 — scATAC-seq (Signac)</td>
+<td><code>16_scatac_signac.R</code></td>
+<td>Module 16 — scATAC-seq (Signac)</td>
 <td>PBMC 10k scATAC files</td>
 <td><code>pbmc_atac_clustered.rds</code></td>
 </tr>
 <tr class="even">
-<td><code>16_spatial.R</code></td>
-<td>Module 16 — Spatial Transcriptomics</td>
+<td><code>17_spatial.R</code></td>
+<td>Module 17 — Spatial Transcriptomics</td>
 <td><code>stxBrain</code> (SeuratData)</td>
 <td><code>brain_spatial_integrated.rds</code></td>
 </tr>
 <tr class="odd">
-<td><code>17_fair_metadata.R</code></td>
-<td>Module 17 — FAIR &amp; Metadata</td>
+<td><code>18_fair_metadata.R</code></td>
+<td>Module 18 — FAIR &amp; Metadata</td>
 <td><code>ifnb_annotated_final.rds</code></td>
 <td><code>ifnb_for_submission.h5ad</code></td>
 </tr>
@@ -4637,9 +4638,9 @@ Table 2: Bonus pipeline scripts (13–17). Unlike the core chain, these are lar
 </div>
 </figure>
 </div>
-<p>Scripts 13 (WGCNA) and 15 (scATAC) use their own datasets, downloaded into <code>../data/</code>; 14 and 17 run on the annotated <code>ifnb</code> object the core pipeline produces; 16 uses the <code>stxBrain</code> spatial dataset. Because they do not chain on each other, you can run whichever bonus analyses interest you in any order, once the relevant input exists.</p>
+<p>Scripts 14 (WGCNA) and 15 (scATAC) use their own datasets, downloaded into <code>../data/</code>; 14 and 17 run on the annotated <code>ifnb</code> object the core pipeline produces; 16 uses the <code>stxBrain</code> spatial dataset. Because they do not chain on each other, you can run whichever bonus analyses interest you in any order, once the relevant input exists.</p>
 <p>Just as the core eight have <code>run_core_pipeline.sbatch</code>, the bonus five have a parallel wrapper, <strong><code>run_bonus_pipeline.sbatch</code></strong>, that runs <code>13</code>–<code>17</code> in one allocation. Because they’re standalone (each needs its own dataset), that wrapper does <strong>not</strong> abort if one step fails — it logs the failure and continues to the next — so a missing dataset for, say, WGCNA won’t stop the spatial run. Submit it with <code>sbatch run_bonus_pipeline.sbatch</code> after <code>mkdir -p logs</code>.</p>
-<p>One caveat, consistent with the notebooks: steps that are inherently <em>interactive</em> or <em>Python-based</em> — Monocle3 root selection, scVelo, CellChat plotting, the <code>cellxgene-schema</code> validator — cannot be fully automated in a batch script and are kept as <strong>commented sketches</strong> inside the scripts, exactly as they appear in the notebooks. The bonus scripts mirror the <em>runnable core</em> of each notebook, not its interactive parts. The one exception is <strong>RNA velocity</strong> (Module 14), which is packaged as a runnable Python script, <code>14_rna_velocity_scvelo.py</code>, submitted via <code>sbatch run_python.sbatch 14_rna_velocity_scvelo.py</code>.</p>
+<p>One caveat, consistent with the notebooks: steps that are inherently <em>interactive</em> or <em>Python-based</em> — Monocle3 root selection, scVelo, CellChat plotting, the <code>cellxgene-schema</code> validator — cannot be fully automated in a batch script and are kept as <strong>commented sketches</strong> inside the scripts, exactly as they appear in the notebooks. The bonus scripts mirror the <em>runnable core</em> of each notebook, not its interactive parts. The one exception is <strong>RNA velocity</strong> (Module 15), which is packaged as a runnable Python script, <code>15_rna_velocity_scvelo.py</code>, submitted via <code>sbatch run_python.sbatch 15_rna_velocity_scvelo.py</code>.</p>
 </section>
 <section id="b-per-step-resource-guide" class="level2">
 <h2 class="anchored" data-anchor-id="b-per-step-resource-guide">10.7b Per-step resource guide</h2>
@@ -4772,7 +4773,7 @@ Table 3: Per-step SLURM resource defaults for the <code>ifnb</code> dataset (~2
 <h2 class="anchored" data-anchor-id="going-further">Going further</h2>
 <ul>
 <li><strong>Hands-on:</strong> <a href="../Exercise_Folder/Tutorial_10_Talapas_Pipeline.html">Tutorial 10 — the analysis pipeline</a>; <a href="../Exercise_Folder/Tutorial_09_SLURM_Basics.html">Tutorial 09 — SLURM Basics</a> for the submission mechanics.</li>
-<li><strong>From raw reads:</strong> the <a href="Talapas_FullRun_FromFASTQs.html">Full Talapas run from raw FASTQs</a> roadmap and the upstream Cell Ranger modules (<a href="Chapter_11_CellRanger.html">Chapter 11</a>, <a href="Chapter_12_scATAC_CellRanger.html">Chapter 12</a>).</li>
+<li><strong>From raw reads:</strong> the <a href="Talapas_FullRun_FromFASTQs.html">Full Talapas run from raw FASTQs</a> roadmap and the upstream Cell Ranger modules (<a href="Chapter_12_CellRanger.html">Chapter 12</a>, <a href="Chapter_13_scATAC_CellRanger.html">Chapter 13</a>).</li>
 <li><a href="https://snakemake.readthedocs.io/">Snakemake</a><span class="citation" data-cites="molder2021snakemake"><sup><a href="#ref-molder2021snakemake" role="doc-biblioref">2</a></sup></span> and <a href="https://nf-co.re/">Nextflow / nf-core</a><span class="citation" data-cites="ditommaso2017nextflow"><sup><a href="#ref-ditommaso2017nextflow" role="doc-biblioref">3</a></sup></span> — when you outgrow shell scripts and want a real workflow manager for the pipeline; pair them with Bioconda<span class="citation" data-cites="gruning2018bioconda"><sup><a href="#ref-gruning2018bioconda" role="doc-biblioref">4</a></sup></span> and Singularity/Apptainer<span class="citation" data-cites="kurtzer2017singularity"><sup><a href="#ref-kurtzer2017singularity" role="doc-biblioref">5</a></sup></span> for reproducible environments.</li>
 <li><strong>Quick reference:</strong> the <a href="../Cheat_Sheets.html">Cheat Sheets → HPC section</a>.</li>
 </ul>
